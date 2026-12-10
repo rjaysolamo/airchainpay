@@ -563,7 +563,7 @@ mod tests {
         let err = mgr
             .sign_offline_payment(input("400"), "1000", ok_sign)
             .unwrap_err();
-        assert!(matches!(err, WalletError::Validation(_)));
+        assert!(matches!(err, WalletError::validation(_)));
         // Rejected signing must NOT advance the nonce (still 1 from the first sign).
         assert_eq!(mgr.current_nonce(ALICE).unwrap(), 1);
 
@@ -585,7 +585,7 @@ mod tests {
         let err = mgr
             .sign_offline_payment(input("100"), "1000", failing)
             .unwrap_err();
-        assert!(matches!(err, WalletError::Crypto(_)));
+        assert!(matches!(err, WalletError::crypto(_)));
         // No gap introduced, nothing queued.
         assert_eq!(mgr.current_nonce(ALICE).unwrap(), 0);
         assert_eq!(mgr.pending_total(ALICE).unwrap(), 0);
