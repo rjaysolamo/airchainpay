@@ -91,12 +91,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_hash_manager_new() {
-        let _manager = HashManager::new();
-        assert!(true); // Manager created successfully
-    }
-
-    #[test]
     fn test_sha256() {
         let manager = HashManager::new();
         let data = b"Hello, World!";
