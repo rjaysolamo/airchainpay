@@ -34,6 +34,7 @@
 //! written to hardware storage before any caller can observe the signed payload.
 
 use crate::infrastructure::platform::PlatformStorage;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Keccak256};
@@ -57,7 +58,7 @@ fn queue_key(account: &str) -> String {
 /// Amounts across the crate are decimal strings (wei). `u128` comfortably covers
 /// every realistic value for the supported testnets (its max ~3.4e38 wei is far
 /// beyond any token supply), and overflow is rejected rather than wrapped.
-fn parse_wei(s: &str) -> Result<u128, WalletError> {
+fn parse_wei(s: &str) -> Result<u128> {
     let t = s.trim();
     if t.is_empty() {
         return Err(WalletError::validation("amount cannot be empty"));
@@ -166,7 +167,7 @@ impl<'a> OfflineSequenceManager<'a> {
 
     // ---- non-locking internal helpers (callers must already hold `lock`) ----
 
-    fn read_nonce_inner(&self, account: &str) -> Result<u64, WalletError> {
+    fn read_nonce_inner(&self, account: &str) -> Result<u64> {
         let key = nonce_key(account);
         if !self.storage.exists(&key)? {
             return Ok(0);
@@ -179,12 +180,12 @@ impl<'a> OfflineSequenceManager<'a> {
         })
     }
 
-    fn write_nonce_inner(&self, account: &str, value: u64) -> Result<(), WalletError> {
+    fn write_nonce_inner(&self, account: &str, value: u64) -> Result<()> {
         self.storage
             .store(&nonce_key(account), value.to_string().as_bytes())
     }
 
-    fn load_queue_inner(&self, account: &str) -> Result<OfflineQueue, WalletError> {
+    fn load_queue_inner(&self, account: &str) -> Result<OfflineQueue> {
         let key = queue_key(account);
         if !self.storage.exists(&key)? {
             return Ok(OfflineQueue::default());
@@ -194,13 +195,13 @@ impl<'a> OfflineSequenceManager<'a> {
             .map_err(|e| WalletError::storage(format!("corrupt offline queue: {}", e)))
     }
 
-    fn save_queue_inner(&self, account: &str, queue: &OfflineQueue) -> Result<(), WalletError> {
+    fn save_queue_inner(&self, account: &str, queue: &OfflineQueue) -> Result<()> {
         let bytes = serde_json::to_vec(queue)
             .map_err(|e| WalletError::storage(format!("failed to serialise queue: {}", e)))?;
         self.storage.store(&queue_key(account), &bytes)
     }
 
-    fn pending_total_inner(&self, account: &str) -> Result<u128, WalletError> {
+    fn pending_total_inner(&self, account: &str) -> Result<u128> {
         let queue = self.load_queue_inner(account)?;
         let mut total: u128 = 0;
         for e in &queue.entries {
@@ -218,7 +219,7 @@ impl<'a> OfflineSequenceManager<'a> {
         account: &str,
         proposed_amount: &str,
         total_escrowed: &str,
-    ) -> Result<u128, WalletError> {
+    ) -> Result<u128> {
         let proposed = parse_wei(proposed_amount)?;
         let escrow = parse_wei(total_escrowed)?;
         let pending = self.pending_total_inner(account)?;
@@ -238,7 +239,7 @@ impl<'a> OfflineSequenceManager<'a> {
 
     /// Read the current (next-to-use) logical nonce for an account. Defaults to 0
     /// when nothing has been stored yet.
-    pub fn current_nonce(&self, account: &str) -> Result<u64, WalletError> {
+    pub fn current_nonce(&self, account: &str) -> Result<u64> {
         let _guard = self
             .lock
             .lock()
@@ -253,7 +254,7 @@ impl<'a> OfflineSequenceManager<'a> {
     ///
     /// Prefer [`Self::sign_offline_payment`] for the full flow; this primitive is
     /// exposed for callers that manage signing separately.
-    pub fn reserve_nonce(&self, account: &str) -> Result<u64, WalletError> {
+    pub fn reserve_nonce(&self, account: &str) -> Result<u64> {
         let _guard = self
             .lock
             .lock()
@@ -273,7 +274,7 @@ impl<'a> OfflineSequenceManager<'a> {
         account: &str,
         proposed_amount: &str,
         total_escrowed: &str,
-    ) -> Result<(), WalletError> {
+    ) -> Result<()> {
         let _guard = self
             .lock
             .lock()
@@ -283,7 +284,7 @@ impl<'a> OfflineSequenceManager<'a> {
     }
 
     /// Sum of all amounts currently queued offline for an account (wei).
-    pub fn pending_total(&self, account: &str) -> Result<u128, WalletError> {
+    pub fn pending_total(&self, account: &str) -> Result<u128> {
         let _guard = self
             .lock
             .lock()
@@ -292,7 +293,7 @@ impl<'a> OfflineSequenceManager<'a> {
     }
 
     /// Snapshot of the queued offline payments for an account.
-    pub fn pending_entries(&self, account: &str) -> Result<Vec<OfflineQueueEntry>, WalletError> {
+    pub fn pending_entries(&self, account: &str) -> Result<Vec<OfflineQueueEntry>> {
         let _guard = self
             .lock
             .lock()
@@ -302,7 +303,7 @@ impl<'a> OfflineSequenceManager<'a> {
 
     /// Remove a queued entry once its logical nonce has settled on-chain, freeing
     /// up the corresponding pending amount for future pre-flight checks.
-    pub fn remove_settled(&self, account: &str, logical_nonce: u64) -> Result<bool, WalletError> {
+    pub fn remove_settled(&self, account: &str, logical_nonce: u64) -> Result<bool> {
         let _guard = self
             .lock
             .lock()
@@ -334,9 +335,9 @@ impl<'a> OfflineSequenceManager<'a> {
         input: OfflinePaymentInput,
         total_escrowed: &str,
         sign_fn: F,
-    ) -> Result<SignedOfflinePayment, WalletError>
+    ) -> Result<SignedOfflinePayment>
     where
-        F: FnOnce(&[u8]) -> Result<Vec<u8>, WalletError>,
+        F: FnOnce(&[u8]) -> Result<Vec<u8>>,
     {
         if input.from.trim().is_empty() {
             return Err(WalletError::validation("`from` address cannot be empty"));
@@ -415,14 +416,14 @@ mod tests {
     }
 
     impl PlatformStorage for MockStorage {
-        fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+        fn store(&self, key: &str, data: &[u8]) -> Result<()> {
             self.data
                 .lock()
                 .unwrap()
                 .insert(key.to_string(), data.to_vec());
             Ok(())
         }
-        fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+        fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
             self.data
                 .lock()
                 .unwrap()
@@ -430,14 +431,14 @@ mod tests {
                 .cloned()
                 .ok_or_else(|| WalletError::storage("key not found".to_string()))
         }
-        fn delete(&self, key: &str) -> Result<(), WalletError> {
+        fn delete(&self, key: &str) -> Result<()> {
             self.data.lock().unwrap().remove(key);
             Ok(())
         }
-        fn exists(&self, key: &str) -> Result<bool, WalletError> {
+        fn exists(&self, key: &str) -> Result<bool> {
             Ok(self.data.lock().unwrap().contains_key(key))
         }
-        fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+        fn list_keys(&self) -> Result<Vec<String>> {
             Ok(self.data.lock().unwrap().keys().cloned().collect())
         }
     }
@@ -457,7 +458,7 @@ mod tests {
         }
     }
 
-    fn ok_sign(_digest: &[u8]) -> Result<Vec<u8>, WalletError> {
+    fn ok_sign(_digest: &[u8]) -> Result<Vec<u8>> {
         Ok(vec![0xAB; 65])
     }
 
@@ -578,7 +579,7 @@ mod tests {
         let storage = MockStorage::new();
         let mgr = OfflineSequenceManager::new(&storage);
 
-        let failing = |_d: &[u8]| -> Result<Vec<u8>, WalletError> {
+        let failing = |_d: &[u8]| -> Result<Vec<u8>> {
             Err(WalletError::crypto("signer unavailable"))
         };
         let err = mgr
