@@ -3,7 +3,7 @@ name = "airchainpay-wallet-core"
 version = "0.1.0"
 edition = "2021"
 authors = ["Rjay Solamo"]
-description = "Enterprise-grade secure wallet core for AirChainPay - handles all cryptographic operations and sensitive data management"
+description = "Rust cryptographic core for the AirChainPay mobile software wallet"
 license = "MIT"
 repository = "https://github.com/Hurotamo/airchainpay"
 keywords = ["wallet", "cryptocurrency", "blockchain", "security", "crypto"]
@@ -95,13 +95,7 @@ tempfile = "3.20.0"
 [features]
 default = ["std", "ffi"]
 std = []
-no_std = []
 ffi = []
-wasm = []
-hardware_wallet = []
-multi_sig = []
-advanced_ble = []
-metrics = []
 
 # Build scripts
 [build-dependencies]
