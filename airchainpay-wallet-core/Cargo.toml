@@ -68,10 +68,6 @@ default = ["std", "ffi"]
 std = []
 ffi = []
 
-# Build scripts
-[build-dependencies]
-vergen = "9.0.6"
-
 # Documentation
 [package.metadata.docs.rs]
 all-features = true
