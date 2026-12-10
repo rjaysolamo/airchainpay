@@ -10,6 +10,7 @@
 //! - Error handling that doesn't leak sensitive information
 
 use crate::domain::Wallet;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::Network;
 use std::ffi::{CStr, CString};
@@ -51,7 +52,7 @@ impl SecureResult {
 }
 
 /// Input validation and sanitization
-fn validate_input(input: *const c_char, max_length: usize) -> Result<String, WalletError> {
+fn validate_input(input: *const c_char, max_length: usize) -> Result<String> {
     if input.is_null() {
         return Err(WalletError::validation("Null input pointer".to_string()));
     }
@@ -92,7 +93,7 @@ fn validate_input(input: *const c_char, max_length: usize) -> Result<String, Wal
 /// legitimate values such as BIP39 seed phrases ("word1 word2 ...") and
 /// human-readable messages are accepted. It still rejects NUL and other
 /// control characters to guard against injection of dangerous bytes.
-fn validate_text_input(input: *const c_char, max_length: usize) -> Result<String, WalletError> {
+fn validate_text_input(input: *const c_char, max_length: usize) -> Result<String> {
     if input.is_null() {
         return Err(WalletError::validation("Null input pointer".to_string()));
     }
@@ -133,7 +134,7 @@ fn validate_text_input(input: *const c_char, max_length: usize) -> Result<String
 /// accepts exactly the chains the core actually supports (previously Lisk
 /// Sepolia and Ethereum Holesky were silently rejected here even though the
 /// rest of the core handles them).
-fn validate_network(network: i32) -> Result<Network, WalletError> {
+fn validate_network(network: i32) -> Result<Network> {
     match network {
         1114 => Ok(Network::CoreTestnet),
         84532 => Ok(Network::BaseSepolia),
