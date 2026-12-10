@@ -3,6 +3,7 @@
 //! This module handles transaction data persistence and retrieval.
 
 use crate::infrastructure::platform::FileStorage;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::SignedTransaction;
 use crate::shared::types::{Network, TransactionStatus};
@@ -17,28 +18,28 @@ use std::path::PathBuf;
 #[async_trait]
 pub trait TransactionRepository {
     /// Save a transaction
-    async fn save_transaction(&self, transaction: &SignedTransaction) -> Result<(), WalletError>;
+    async fn save_transaction(&self, transaction: &SignedTransaction) -> Result<()>;
 
     /// Get transaction by hash
-    async fn get_transaction(&self, hash: &str) -> Result<SignedTransaction, WalletError>;
+    async fn get_transaction(&self, hash: &str) -> Result<SignedTransaction>;
 
     /// Get transaction receipt
     async fn get_receipt(
         &self,
         hash: &str,
         network: Network,
-    ) -> Result<crate::shared::types::TransactionReceipt, WalletError>;
+    ) -> Result<crate::shared::types::TransactionReceipt>;
 
     /// List transactions for wallet
     async fn list_transactions(
         &self,
         wallet_id: &str,
-    ) -> Result<Vec<SignedTransaction>, WalletError>;
+    ) -> Result<Vec<SignedTransaction>>;
 }
 
 #[async_trait]
 impl TransactionRepository for FileStorage {
-    async fn save_transaction(&self, transaction: &SignedTransaction) -> Result<(), WalletError> {
+    async fn save_transaction(&self, transaction: &SignedTransaction) -> Result<()> {
         let dir = PathBuf::from("transactions");
         fs::create_dir_all(&dir)
             .map_err(|e| WalletError::storage(format!("Failed to create dir: {}", e)))?;
@@ -48,7 +49,7 @@ impl TransactionRepository for FileStorage {
         fs::write(path, data).map_err(|e| WalletError::storage(format!("Write failed: {}", e)))?;
         Ok(())
     }
-    async fn get_transaction(&self, hash: &str) -> Result<SignedTransaction, WalletError> {
+    async fn get_transaction(&self, hash: &str) -> Result<SignedTransaction> {
         let path = PathBuf::from("transactions").join(format!("{}.json", hash));
         let data = fs::read(path)
             .map_err(|_| WalletError::transaction(format!("Transaction not found: {}", hash)))?;
@@ -59,7 +60,7 @@ impl TransactionRepository for FileStorage {
         &self,
         hash: &str,
         network: Network,
-    ) -> Result<crate::shared::types::TransactionReceipt, WalletError> {
+    ) -> Result<crate::shared::types::TransactionReceipt> {
         let provider = Provider::<Http>::try_from(network.rpc_url())
             .map_err(|e| WalletError::network(format!("Provider error: {e}")))?;
         let tx_hash: H256 = hash
@@ -92,7 +93,7 @@ impl TransactionRepository for FileStorage {
     async fn list_transactions(
         &self,
         _wallet_id: &str,
-    ) -> Result<Vec<SignedTransaction>, WalletError> {
+    ) -> Result<Vec<SignedTransaction>> {
         let dir = PathBuf::from("transactions");
         let mut txs = Vec::new();
         if let Ok(entries) = fs::read_dir(dir) {
