@@ -281,7 +281,7 @@ impl EnhancedErrorHandler {
         path: CriticalPath,
         operation: F,
         context: HashMap<String, String>,
-    ) -> Result<T, ErrorRecord>
+    ) -> Result<T, Box<ErrorRecord>>
     where
         F: FnOnce() -> Fut + Send + Sync + std::panic::UnwindSafe + Clone,
         Fut: std::future::Future<Output = Result<T, Error>> + Send,
@@ -303,7 +303,7 @@ impl EnhancedErrorHandler {
         path: CriticalPath,
         operation: F,
         context: HashMap<String, String>,
-    ) -> Result<T, ErrorRecord>
+    ) -> Result<T, Box<ErrorRecord>>
     where
         F: FnOnce() -> Fut + Send + Sync + std::panic::UnwindSafe,
         Fut: std::future::Future<Output = Result<T, Error>> + Send,
@@ -385,7 +385,7 @@ impl EnhancedErrorHandler {
                     component: format!("{path:?}"),
                 };
                 let _ = self.record_error(error_record.clone()).await;
-                Err(error_record)
+                Err(Box::new(error_record))
             }
         }
     }
@@ -396,7 +396,7 @@ impl EnhancedErrorHandler {
         path: CriticalPath,
         operation: F,
         context: HashMap<String, String>,
-    ) -> Result<T, ErrorRecord>
+    ) -> Result<T, Box<ErrorRecord>>
     where
         F: FnOnce() -> Fut + Send + Sync,
         Fut: std::future::Future<Output = Result<T, Error>> + Send,
@@ -433,7 +433,7 @@ impl EnhancedErrorHandler {
                 };
 
                 self.record_error(error_record.clone()).await;
-                Err(error_record)
+                Err(Box::new(error_record))
             }
         }
     }
