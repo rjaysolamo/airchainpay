@@ -27,6 +27,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: airchainpay-relay-rust/airchainpay-relay -> target
+      - run: cargo fmt --all -- --check
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+      - run: cargo check --all-targets
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+      - run: cargo test
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
