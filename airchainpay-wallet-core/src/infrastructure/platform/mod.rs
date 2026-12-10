@@ -399,10 +399,13 @@ impl FileStorage {
         }
         #[cfg(test)]
         {
-            return Ok("test_password".to_string());
+            Ok("test_password".to_string())
         }
-        rpassword::prompt_password("Enter password for secure storage: ")
-            .map_err(|e| WalletError::crypto(format!("Password prompt failed: {}", e)))
+        #[cfg(not(test))]
+        {
+            rpassword::prompt_password("Enter password for secure storage: ")
+                .map_err(|e| WalletError::crypto(format!("Password prompt failed: {}", e)))
+        }
     }
 
     // Helper: Derive encryption key from password using Argon2
