@@ -98,7 +98,7 @@ async fn handle_transaction_submission(
     let signed_tx_str = req.signed_tx.as_str();
     if !(signed_tx_str.starts_with("0x")
         && signed_tx_str.len() > 2
-        && signed_tx_str.len() % 2 == 0
+        && signed_tx_str.len().is_multiple_of(2)
         && hex::decode(signed_tx_str.trim_start_matches("0x")).is_ok())
     {
         return ErrorResponseBuilder::bad_request(
@@ -415,7 +415,7 @@ async fn simple_send_tx(
     let signed_tx_str = req.signed_tx.as_str();
     if !(signed_tx_str.starts_with("0x")
         && signed_tx_str.len() > 2
-        && signed_tx_str.len() % 2 == 0
+        && signed_tx_str.len().is_multiple_of(2)
         && hex::decode(signed_tx_str.trim_start_matches("0x")).is_ok())
     {
         return HttpResponse::BadRequest().json(serde_json::json!({
@@ -680,13 +680,10 @@ async fn validate_inputs(req: web::Json<ValidationRequest>) -> impl Responder {
         let ether_result = ethereum::parse_ether(amount);
         let wei_result = ethereum::parse_wei(amount);
 
-        let is_valid = ether_result.is_ok() || wei_result.is_ok();
-        let parsed_value = if ether_result.is_ok() {
-            format!("{} ETH", ethereum::format_ether(ether_result.unwrap()))
-        } else if wei_result.is_ok() {
-            format!("{} Wei", ethereum::format_wei(wei_result.unwrap()))
-        } else {
-            "Invalid".to_string()
+        let (is_valid, parsed_value) = match (ether_result, wei_result) {
+            (Ok(value), _) => (true, format!("{} ETH", ethereum::format_ether(value))),
+            (Err(_), Ok(value)) => (true, format!("{} Wei", ethereum::format_wei(value))),
+            (Err(_), Err(_)) => (false, "Invalid".to_string()),
         };
 
         results.insert(
