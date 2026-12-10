@@ -342,7 +342,7 @@ impl MonitoringManager {
         alerts.iter().rev().take(limit).cloned().collect()
     }
 
-    pub async fn resolve_alert(&self, alert_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn resolve_alert(&self, alert_id: &str) -> anyhow::Result<()> {
         let mut alerts = self.alerts.write().await;
 
         if let Some(alert) = alerts.iter_mut().find(|a| a.id == alert_id) {
