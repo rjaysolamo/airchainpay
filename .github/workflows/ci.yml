@@ -129,6 +129,11 @@ jobs:
           cache: npm
           cache-dependency-path: airchainpay-contracts/package-lock.json
       - run: npm ci
+      - name: Validate deployment script syntax
+        run: |
+          for script in scripts/*.js; do
+            node --check "$script"
+          done
       - name: Compile
         run: npm run compile
       - name: Tests
