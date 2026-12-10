@@ -3,6 +3,7 @@
 //! This module handles wallet creation, management, and operations.
 
 use crate::domain::{SecureWallet, WalletBalance};
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::{Network, SignedTransaction, Transaction};
 use ethers::types::U256;
@@ -20,7 +21,7 @@ pub struct WalletManager {
 ///
 /// Extracted so both `WalletManager::get_balance` and stateless callers (such
 /// as the FFI boundary) share a single implementation.
-pub(crate) fn resolve_rpc_url(network: &Network) -> Result<String, WalletError> {
+pub(crate) fn resolve_rpc_url(network: &Network) -> Result<String> {
     let url = match network {
         Network::CoreTestnet => std::env::var("WALLET_CORE_RPC_CORE_TESTNET")
             .unwrap_or_else(|_| Network::CoreTestnet.rpc_url().to_string()),
@@ -43,7 +44,7 @@ pub(crate) fn resolve_rpc_url(network: &Network) -> Result<String, WalletError> 
 pub(crate) async fn fetch_native_balance(
     address: &str,
     network: &Network,
-) -> Result<String, WalletError> {
+) -> Result<String> {
     let rpc_url = resolve_rpc_url(network)?;
 
     let client = Client::new();
@@ -101,7 +102,7 @@ impl WalletManager {
         wallet_id: &str,
         name: &str,
         network: Network,
-    ) -> Result<SecureWallet, WalletError> {
+    ) -> Result<SecureWallet> {
         // Initialize secure file storage and key manager
         let file_storage = crate::infrastructure::platform::FileStorage::new()?;
         let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
@@ -165,7 +166,7 @@ impl WalletManager {
         name: &str,
         network: Network,
         seed_phrase: &str,
-    ) -> Result<SecureWallet, WalletError> {
+    ) -> Result<SecureWallet> {
         // Initialize secure file storage and key manager
         let file_storage = crate::infrastructure::platform::FileStorage::new()?;
         let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
@@ -219,7 +220,7 @@ impl WalletManager {
     }
 
     /// Get a wallet by ID
-    pub async fn get_wallet(&self, wallet_id: &str) -> Result<SecureWallet, WalletError> {
+    pub async fn get_wallet(&self, wallet_id: &str) -> Result<SecureWallet> {
         let wallets = self.wallets.read().await;
         wallets
             .get(wallet_id)
@@ -237,7 +238,7 @@ impl WalletManager {
     }
 
     /// Get wallet balance (queries RPC by network and updates cache)
-    pub async fn get_balance(&self, wallet_id: &str) -> Result<String, WalletError> {
+    pub async fn get_balance(&self, wallet_id: &str) -> Result<String> {
         // Resolve wallet, network, and address
         let (address, network) = {
             let wallets = self.wallets.read().await;
@@ -271,7 +272,7 @@ impl WalletManager {
         &self,
         wallet_id: &str,
         message: &str,
-    ) -> Result<String, WalletError> {
+    ) -> Result<String> {
         // Get secure storage and key manager
         let file_storage = crate::infrastructure::platform::FileStorage::new()?;
         let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
@@ -289,7 +290,7 @@ impl WalletManager {
         &self,
         wallet_id: &str,
         transaction: Transaction,
-    ) -> Result<SignedTransaction, WalletError> {
+    ) -> Result<SignedTransaction> {
         // Resolve wallet and network
         let (network, rpc_url) = {
             let wallets = self.wallets.read().await;
@@ -327,7 +328,7 @@ impl WalletManager {
     pub async fn get_transaction_history(
         &self,
         _wallet_id: &str,
-    ) -> Result<Vec<SignedTransaction>, WalletError> {
+    ) -> Result<Vec<SignedTransaction>> {
         // Transaction history requires an indexer or third-party API; JSON-RPC alone cannot query by address efficiently.
         Err(WalletError::not_implemented(
             "Transaction history requires an indexer; not supported via JSON-RPC only",
@@ -339,7 +340,7 @@ impl WalletManager {
         &self,
         wallet_id: &str,
         balance: String,
-    ) -> Result<(), WalletError> {
+    ) -> Result<()> {
         let (network, currency) = {
             let wallets = self.wallets.read().await;
             if let Some(wallet) = wallets.get(wallet_id) {
