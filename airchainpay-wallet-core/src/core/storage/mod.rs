@@ -92,7 +92,7 @@ impl<'a> SecureStorage<'a> {
         Ok(WalletBackupInfo {
             wallet_id: wallet.id.clone(),
             encrypted_data: STANDARD.encode(&encrypted_data),
-            salt: STANDARD.encode(&salt),
+            salt: STANDARD.encode(salt),
             version: "1.0".to_string(),
         })
     }
@@ -272,6 +272,10 @@ impl StorageManager {
     }
 }
 
+impl Default for StorageManager {
+    fn default() -> Self { Self::new() }
+}
+
 /// Initialize storage
 pub async fn init() -> Result<()> {
     log::info!("Initializing storage");
@@ -292,7 +296,7 @@ pub fn generate_random_nonce() -> [u8; 12] {
     nonce
 }
 
-/// Note: SecureWallet can be used for enhanced wallet security features.
+// Note: SecureWallet can be used for enhanced wallet security features.
 
 #[cfg(test)]
 mod tests {
