@@ -66,7 +66,7 @@ impl<'a> KeyManager<'a> {
             let public_key = PublicKey::from_secret_key(&self.secp256k1, &secret_key);
             let public_key_bytes = public_key.serialize_uncompressed();
 
-            Ok(hex::encode(&public_key_bytes))
+            Ok(hex::encode(public_key_bytes))
         })
     }
 
@@ -110,7 +110,7 @@ impl<'a> KeyManager<'a> {
             let signature = self.secp256k1.sign_ecdsa(message_hash, &secret_key);
             let signature_bytes = signature.serialize_compact();
 
-            Ok(hex::encode(&signature_bytes))
+            Ok(hex::encode(signature_bytes))
         })
     }
 
