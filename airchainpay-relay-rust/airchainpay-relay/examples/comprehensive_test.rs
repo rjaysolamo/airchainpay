@@ -39,7 +39,7 @@ async fn main() -> anyhow::Result<()> {
                 println!("✅ All contract addresses are valid");
             } else {
                 println!("❌ Some contract addresses are invalid");
-                return Err("Invalid contract addresses detected".into());
+                return Err(anyhow::Error::msg("Invalid contract addresses detected"));
             }
         }
         Err(e) => {
