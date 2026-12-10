@@ -31,7 +31,7 @@ sha2 = "0.10.9"
 rand = "0.9.2"
 flate2 = "1.1.2"
 reqwest = { version = "0.12.22", features = ["json"] }
-ethers = { version = "2.0.14", features = ["celo", "ws", "rustls"] }
+ethers = { version = "2.0.14", default-features = false, features = ["celo", "ws", "rustls"] }
 futures-util = "0.3.31"
 jsonwebtoken = "9.3.1"
 # Protobuf and CBOR dependencies
