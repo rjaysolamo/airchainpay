@@ -10,6 +10,22 @@ use secp256k1::{Message, PublicKey, Secp256k1, SecretKey};
 use sha3::{Digest, Keccak256};
 use std::str::FromStr;
 
+struct LegacyTransactionFields {
+    nonce: u64,
+    gas_price: u64,
+    gas_limit: u64,
+    to_bytes: Vec<u8>,
+    value_bytes: Vec<u8>,
+    data_bytes: Vec<u8>,
+}
+
+struct LegacySignedFields {
+    transaction: LegacyTransactionFields,
+    v: U256,
+    r: Vec<u8>,
+    s: Vec<u8>,
+}
+
 /// Digital signature manager
 pub struct SignatureManager {
     secp: Secp256k1<secp256k1::All>,
@@ -141,64 +157,45 @@ impl SignatureManager {
         buf[first_non_zero..].to_vec()
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn encode_legacy_signing_payload(
         &self,
         tx: &Transaction,
-        nonce: u64,
-        gas_price: u64,
-        gas_limit: u64,
-        to_bytes: Vec<u8>,
-        value_bytes: Vec<u8>,
-        data_bytes: Vec<u8>,
+        fields: &LegacyTransactionFields,
     ) -> Vec<u8> {
         let mut s = RlpStream::new_list(9);
-        s.append(&nonce);
-        s.append(&gas_price);
-        s.append(&gas_limit);
-        if to_bytes.is_empty() {
+        s.append(&fields.nonce);
+        s.append(&fields.gas_price);
+        s.append(&fields.gas_limit);
+        if fields.to_bytes.is_empty() {
             s.append_empty_data();
         } else {
-            s.append(&to_bytes.as_slice());
+            s.append(&fields.to_bytes.as_slice());
         }
-        s.append(&value_bytes.as_slice());
-        s.append(&data_bytes.as_slice());
+        s.append(&fields.value_bytes.as_slice());
+        s.append(&fields.data_bytes.as_slice());
         s.append(&tx.chain_id);
         s.append_empty_data();
         s.append_empty_data();
         s.out().to_vec()
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn encode_legacy_raw_tx(
-        &self,
-        nonce: u64,
-        gas_price: u64,
-        gas_limit: u64,
-        to_bytes: Vec<u8>,
-        value_bytes: Vec<u8>,
-        data_bytes: Vec<u8>,
-        v: U256,
-        r: Vec<u8>,
-        s: Vec<u8>,
-    ) -> Vec<u8> {
+    fn encode_legacy_raw_tx(&self, fields: LegacySignedFields) -> Vec<u8> {
+        let transaction = fields.transaction;
         let mut st = RlpStream::new_list(9);
-        st.append(&nonce);
-        st.append(&gas_price);
-        st.append(&gas_limit);
-        if to_bytes.is_empty() {
+        st.append(&transaction.nonce);
+        st.append(&transaction.gas_price);
+        st.append(&transaction.gas_limit);
+        if transaction.to_bytes.is_empty() {
             st.append_empty_data();
         } else {
-            st.append(&to_bytes.as_slice());
+            st.append(&transaction.to_bytes.as_slice());
         }
-        st.append(&value_bytes.as_slice());
-        st.append(&data_bytes.as_slice());
-        let mut v_bytes = [0u8; 32];
-        v.to_big_endian(&mut v_bytes);
-        let v_trim = Self::u256_to_bytes_be(v);
+        st.append(&transaction.value_bytes.as_slice());
+        st.append(&transaction.data_bytes.as_slice());
+        let v_trim = Self::u256_to_bytes_be(fields.v);
         st.append(&v_trim.as_slice());
-        st.append(&r.as_slice());
-        st.append(&s.as_slice());
+        st.append(&fields.r.as_slice());
+        st.append(&fields.s.as_slice());
         st.out().to_vec()
     }
 
@@ -237,15 +234,15 @@ impl SignatureManager {
         let data_bytes = tx.data.clone().unwrap_or_default();
 
         // Signing payload per EIP-155
-        let signing_rlp = self.encode_legacy_signing_payload(
-            tx,
+        let fields = LegacyTransactionFields {
             nonce,
             gas_price,
             gas_limit,
-            to_bytes.clone(),
-            value_bytes.clone(),
-            data_bytes.clone(),
-        );
+            to_bytes,
+            value_bytes,
+            data_bytes,
+        };
+        let signing_rlp = self.encode_legacy_signing_payload(tx, &fields);
         let mut hasher = Keccak256::new();
         hasher.update(&signing_rlp);
         let sighash = hasher.finalize();
@@ -264,17 +261,12 @@ impl SignatureManager {
         let v_u256 = U256::from(v_num);
 
         // Raw tx assembly
-        let raw_tx = self.encode_legacy_raw_tx(
-            nonce,
-            gas_price,
-            gas_limit,
-            to_bytes,
-            value_bytes,
-            data_bytes,
-            v_u256,
-            r.clone(),
-            s.clone(),
-        );
+        let raw_tx = self.encode_legacy_raw_tx(LegacySignedFields {
+            transaction: fields,
+            v: v_u256,
+            r,
+            s,
+        });
         let mut hasher2 = Keccak256::new();
         hasher2.update(&raw_tx);
         let tx_hash = format!("0x{}", hex::encode(hasher2.finalize()));
@@ -383,6 +375,10 @@ impl SignatureManager {
     ) -> WalletResult<bool> {
         self.verify_ble_payment(payment_data, signature, public_key)
     }
+}
+
+impl Default for SignatureManager {
+    fn default() -> Self { Self::new() }
 }
 
 impl Drop for SignatureManager {
