@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, develop, "refactor/**", "feat/**"]
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -49,7 +49,6 @@ jobs:
             git add -- '*.rs' airchainpay-landing/package-lock.json
             git commit -m "style: format Rust workspace"
             git push origin "HEAD:$BRANCH"
-            gh workflow run ci.yml --ref "$BRANCH"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
