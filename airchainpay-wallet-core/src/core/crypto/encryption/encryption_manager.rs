@@ -41,7 +41,7 @@ impl EncryptionManager {
     /// Encrypt using AES-256-GCM
     fn encrypt_aes_gcm(&self, data: &[u8], key: &[u8]) -> WalletResult<EncryptedData> {
         if key.len() != 32 {
-            return Err(WalletError::Crypto(
+            return Err(WalletError::crypto(
                 "AES-256-GCM requires 32-byte key".to_string(),
             ));
         }
@@ -52,7 +52,7 @@ impl EncryptionManager {
 
         let ciphertext = cipher
             .encrypt(nonce, data)
-            .map_err(|e| WalletError::Crypto(format!("AES-GCM encryption failed: {}", e)))?;
+            .map_err(|e| WalletError::crypto(format!("AES-GCM encryption failed: {}", e)))?;
 
         // Split ciphertext and tag
         let (ciphertext_part, tag) = ciphertext.split_at(ciphertext.len() - 16);
@@ -68,7 +68,7 @@ impl EncryptionManager {
     /// Decrypt using AES-256-GCM
     fn decrypt_aes_gcm(&self, encrypted_data: &EncryptedData, key: &[u8]) -> WalletResult<Vec<u8>> {
         if key.len() != 32 {
-            return Err(WalletError::Crypto(
+            return Err(WalletError::crypto(
                 "AES-256-GCM requires 32-byte key".to_string(),
             ));
         }
@@ -82,7 +82,7 @@ impl EncryptionManager {
 
         let plaintext = cipher
             .decrypt(nonce, ciphertext_with_tag.as_slice())
-            .map_err(|e| WalletError::Crypto(format!("AES-GCM decryption failed: {}", e)))?;
+            .map_err(|e| WalletError::crypto(format!("AES-GCM decryption failed: {}", e)))?;
 
         Ok(plaintext)
     }
@@ -90,7 +90,7 @@ impl EncryptionManager {
     /// Encrypt using ChaCha20-Poly1305
     fn encrypt_chacha20(&self, data: &[u8], key: &[u8]) -> WalletResult<EncryptedData> {
         if key.len() != 32 {
-            return Err(WalletError::Crypto(
+            return Err(WalletError::crypto(
                 "ChaCha20-Poly1305 requires 32-byte key".to_string(),
             ));
         }
@@ -100,7 +100,7 @@ impl EncryptionManager {
         let nonce = ChaChaNonce::from_slice(&nonce_bytes);
 
         let ciphertext = cipher.encrypt(nonce, data).map_err(|e| {
-            WalletError::Crypto(format!("ChaCha20-Poly1305 encryption failed: {}", e))
+            WalletError::crypto(format!("ChaCha20-Poly1305 encryption failed: {}", e))
         })?;
 
         // Split ciphertext and tag
@@ -121,7 +121,7 @@ impl EncryptionManager {
         key: &[u8],
     ) -> WalletResult<Vec<u8>> {
         if key.len() != 32 {
-            return Err(WalletError::Crypto(
+            return Err(WalletError::crypto(
                 "ChaCha20-Poly1305 requires 32-byte key".to_string(),
             ));
         }
@@ -136,7 +136,7 @@ impl EncryptionManager {
         let plaintext = cipher
             .decrypt(nonce, ciphertext_with_tag.as_slice())
             .map_err(|e| {
-                WalletError::Crypto(format!("ChaCha20-Poly1305 decryption failed: {}", e))
+                WalletError::crypto(format!("ChaCha20-Poly1305 decryption failed: {}", e))
             })?;
 
         Ok(plaintext)
