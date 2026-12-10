@@ -404,10 +404,11 @@ mod tests {
     use ethers::types::Bytes;
 
     fn tx_with(value: U256, input: Vec<u8>) -> Transaction {
-        let mut tx = Transaction::default();
-        tx.value = value;
-        tx.input = Bytes::from(input);
-        tx
+        Transaction {
+            value,
+            input: Bytes::from(input),
+            ..Transaction::default()
+        }
     }
 
     fn one_eth_wei() -> U256 {
