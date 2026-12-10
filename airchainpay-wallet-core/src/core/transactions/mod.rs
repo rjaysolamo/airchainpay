@@ -1,6 +1,7 @@
-//! Transaction processing functionality
+//! Transaction processing functionality.
 //!
-//! This module contains transaction creation, signing, and management.
+//! RPC responses are treated as untrusted input. A missing receipt is pending;
+//! only an explicit successful receipt is considered confirmed.
 
 use crate::core::crypto::signatures::SignatureManager;
 use crate::shared::error::WalletError;
@@ -8,12 +9,13 @@ use crate::shared::types::{
     Amount, Network, SignedTransaction, Transaction, TransactionHash, TransactionStatus,
 };
 use reqwest::Client;
-use serde_json::json;
+use serde_json::{json, Value};
 
-/// Transaction manager for handling blockchain transactions
+/// Transaction manager for handling blockchain transactions.
 pub struct TransactionManager {
     signature_manager: SignatureManager,
     rpc_url: String,
+    client: Client,
 }
 
 impl TransactionManager {
@@ -21,7 +23,42 @@ impl TransactionManager {
         Self {
             signature_manager: SignatureManager::new(),
             rpc_url,
+            client: Client::new(),
         }
+    }
+
+    async fn rpc_call(&self, method: &str, params: Value) -> Result<Value, WalletError> {
+        let body = json!({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+            "id": 1
+        });
+        let response = self
+            .client
+            .post(&self.rpc_url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| WalletError::network(format!("RPC request failed: {error}")))?
+            .error_for_status()
+            .map_err(|error| WalletError::network(format!("RPC HTTP error: {error}")))?;
+
+        let payload: Value = response
+            .json()
+            .await
+            .map_err(|error| WalletError::network(format!("Invalid RPC response: {error}")))?;
+
+        if let Some(error) = payload.get("error") {
+            return Err(WalletError::network(format!(
+                "RPC method {method} failed: {error}"
+            )));
+        }
+
+        payload
+            .get("result")
+            .cloned()
+            .ok_or_else(|| WalletError::network(format!("RPC method {method} returned no result")))
     }
 
     pub async fn init(&self) -> Result<(), WalletError> {
@@ -61,8 +98,6 @@ impl TransactionManager {
         if private_key_id.is_empty() {
             return Err(WalletError::crypto("Private key ID cannot be empty"));
         }
-
-        // Require nonce, gas price, gas limit for raw signing
         if transaction.nonce.is_none()
             || transaction.gas_price.is_none()
             || transaction.gas_limit.is_none()
@@ -72,11 +107,8 @@ impl TransactionManager {
             ));
         }
 
-        // Create a SecurePrivateKey reference (does not load key into memory)
         let private_key =
             crate::core::crypto::keys::SecurePrivateKey::new(private_key_id.to_string());
-
-        // Perform EIP-155 legacy signing and get raw tx bytes and hash
         let (raw_tx, tx_hash) = private_key.with_key(storage, |key_bytes| {
             self.signature_manager
                 .sign_legacy_raw(transaction, key_bytes)
@@ -84,7 +116,7 @@ impl TransactionManager {
 
         Ok(SignedTransaction {
             transaction: transaction.clone(),
-            signature: raw_tx, // signature now carries raw RLP bytes
+            signature: raw_tx,
             hash: tx_hash,
         })
     }
@@ -93,32 +125,24 @@ impl TransactionManager {
         &self,
         signed_transaction: &SignedTransaction,
     ) -> Result<TransactionHash, WalletError> {
-        let client = Client::new();
-        let tx_hex = format!("0x{}", hex::encode(&signed_transaction.signature));
-        let params = json!([tx_hex]);
-        let body = json!({
-            "jsonrpc": "2.0",
-            "method": "eth_sendRawTransaction",
-            "params": params,
-            "id": 1
-        });
-        let resp = client
-            .post(&self.rpc_url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| WalletError::network(format!("Failed to send transaction: {}", e)))?;
-        let resp_json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| WalletError::network(format!("Invalid response: {}", e)))?;
-        if let Some(result) = resp_json.get("result") {
-            Ok(result.as_str().unwrap_or_default().to_string())
-        } else {
-            Err(WalletError::network(
-                "No transaction hash returned".to_string(),
-            ))
+        if signed_transaction.signature.is_empty() {
+            return Err(WalletError::validation("Signed transaction cannot be empty"));
         }
+
+        let tx_hex = format!("0x{}", hex::encode(&signed_transaction.signature));
+        let result = self
+            .rpc_call("eth_sendRawTransaction", json!([tx_hex]))
+            .await?;
+        let hash = result
+            .as_str()
+            .filter(|hash| {
+                hash.starts_with("0x")
+                    && hash.len() == 66
+                    && hash[2..].chars().all(|character| character.is_ascii_hexdigit())
+            })
+            .ok_or_else(|| WalletError::network("RPC returned an invalid transaction hash"))?;
+
+        Ok(hash.to_string())
     }
 
     pub async fn get_transaction_status(
@@ -128,103 +152,67 @@ impl TransactionManager {
         if transaction_hash.is_empty() {
             return Err(WalletError::validation("Transaction hash cannot be empty"));
         }
-        let client = Client::new();
-        let params = json!([transaction_hash]);
-        let body = json!({
-            "jsonrpc": "2.0",
-            "method": "eth_getTransactionReceipt",
-            "params": params,
-            "id": 1
-        });
-        let resp = client
-            .post(&self.rpc_url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| {
-                WalletError::network(format!("Failed to get transaction status: {}", e))
-            })?;
-        let resp_json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| WalletError::network(format!("Invalid response: {}", e)))?;
-        if resp_json.get("result").is_some() {
-            Ok(TransactionStatus::Confirmed)
-        } else {
-            Ok(TransactionStatus::Pending)
-        }
+
+        let receipt = self
+            .rpc_call("eth_getTransactionReceipt", json!([transaction_hash]))
+            .await?;
+        transaction_status_from_receipt(&receipt)
     }
 
     pub async fn estimate_gas(&self, to_address: &str, amount: u64) -> Result<u64, WalletError> {
-        let client = Client::new();
-        let params = json!([{ "to": to_address, "value": format!("0x{:x}", amount) }]);
-        let body = json!({
-            "jsonrpc": "2.0",
-            "method": "eth_estimateGas",
-            "params": params,
-            "id": 1
-        });
-        let resp = client
-            .post(&self.rpc_url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| WalletError::network(format!("Failed to estimate gas: {}", e)))?;
-        let resp_json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| WalletError::network(format!("Invalid response: {}", e)))?;
-        if let Some(result) = resp_json.get("result") {
-            u64::from_str_radix(
-                result.as_str().unwrap_or("0x5208").trim_start_matches("0x"),
-                16,
-            )
-            .map_err(|_| WalletError::network("Invalid gas estimate".to_string()))
-        } else {
-            Ok(21000)
+        if to_address.is_empty() {
+            return Err(WalletError::validation("Recipient address cannot be empty"));
         }
+        let result = self
+            .rpc_call(
+                "eth_estimateGas",
+                json!([{ "to": to_address, "value": format!("0x{amount:x}") }]),
+            )
+            .await?;
+        parse_rpc_quantity(&result, "gas estimate")
     }
 
     pub async fn get_gas_price(&self, _network: Network) -> Result<u64, WalletError> {
-        let client = Client::new();
-        let body = json!({
-            "jsonrpc": "2.0",
-            "method": "eth_gasPrice",
-            "params": [],
-            "id": 1
-        });
-        let resp = client
-            .post(&self.rpc_url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| WalletError::network(format!("Failed to get gas price: {}", e)))?;
-        let resp_json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| WalletError::network(format!("Invalid response: {}", e)))?;
-        if let Some(result) = resp_json.get("result") {
-            u64::from_str_radix(
-                result
-                    .as_str()
-                    .unwrap_or("0x4a817c800")
-                    .trim_start_matches("0x"),
-                16,
-            )
-            .map_err(|_| WalletError::network("Invalid gas price".to_string()))
-        } else {
-            Ok(20000000000)
-        }
+        let result = self.rpc_call("eth_gasPrice", json!([])).await?;
+        parse_rpc_quantity(&result, "gas price")
     }
 }
 
-/// Initialize transactions
+fn transaction_status_from_receipt(receipt: &Value) -> Result<TransactionStatus, WalletError> {
+    if receipt.is_null() {
+        return Ok(TransactionStatus::Pending);
+    }
+
+    match receipt.get("status").and_then(Value::as_str) {
+        Some("0x1") => Ok(TransactionStatus::Confirmed),
+        Some("0x0") => Ok(TransactionStatus::Failed),
+        Some(_) => Err(WalletError::network(
+            "RPC returned an unsupported transaction receipt status",
+        )),
+        None => Err(WalletError::network(
+            "RPC returned a transaction receipt without a status",
+        )),
+    }
+}
+
+fn parse_rpc_quantity(value: &Value, field: &str) -> Result<u64, WalletError> {
+    let quantity = value
+        .as_str()
+        .and_then(|value| value.strip_prefix("0x"))
+        .filter(|digits| !digits.is_empty())
+        .ok_or_else(|| WalletError::network(format!("RPC returned an invalid {field}")))?;
+
+    u64::from_str_radix(quantity, 16)
+        .map_err(|_| WalletError::network(format!("RPC returned an invalid {field}")))
+}
+
+/// Initialize transactions.
 pub async fn init() -> Result<(), WalletError> {
     log::info!("Initializing transactions");
     Ok(())
 }
 
-/// Cleanup transactions
+/// Cleanup transactions.
 pub async fn cleanup() -> Result<(), WalletError> {
     log::info!("Cleaning up transactions");
     Ok(())
@@ -236,35 +224,65 @@ mod tests {
 
     #[tokio::test]
     async fn test_transactions_init() {
-        let result = init().await;
-        assert!(result.is_ok());
+        assert!(init().await.is_ok());
     }
 
     #[tokio::test]
     async fn test_transactions_cleanup() {
-        let result = cleanup().await;
-        assert!(result.is_ok());
+        assert!(cleanup().await.is_ok());
     }
 
     #[tokio::test]
-    async fn test_transaction_manager() {
-        let manager = TransactionManager::new("http://localhost:8545".to_string()); // Mock RPC URL
-        manager
-            .init()
-            .await
-            .expect("Failed to initialize transaction manager");
-
+    async fn test_transaction_manager_creates_valid_transaction() {
+        let manager = TransactionManager::new("http://localhost:8545".to_string());
         let transaction = manager
             .create_transaction(
                 "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6".to_string(),
                 "1000000000000000000".to_string(),
                 Network::CoreTestnet,
             )
-            .await
-            .expect("Failed to create transaction");
+            .await;
 
+        assert!(transaction.is_ok());
+        let transaction = transaction.unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(transaction.to, "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6");
         assert_eq!(transaction.value, "1000000000000000000");
         assert_eq!(transaction.chain_id, 1114);
+    }
+
+    #[test]
+    fn null_receipt_is_pending() {
+        assert!(matches!(
+            transaction_status_from_receipt(&Value::Null),
+            Ok(TransactionStatus::Pending)
+        ));
+    }
+
+    #[test]
+    fn successful_receipt_is_confirmed() {
+        assert!(matches!(
+            transaction_status_from_receipt(&json!({ "status": "0x1" })),
+            Ok(TransactionStatus::Confirmed)
+        ));
+    }
+
+    #[test]
+    fn reverted_receipt_is_failed() {
+        assert!(matches!(
+            transaction_status_from_receipt(&json!({ "status": "0x0" })),
+            Ok(TransactionStatus::Failed)
+        ));
+    }
+
+    #[test]
+    fn receipt_without_status_is_rejected() {
+        assert!(transaction_status_from_receipt(&json!({ "blockNumber": "0x1" })).is_err());
+    }
+
+    #[test]
+    fn rpc_quantity_requires_valid_hex() {
+        assert_eq!(parse_rpc_quantity(&json!("0x5208"), "gas estimate").ok(), Some(21_000));
+        assert!(parse_rpc_quantity(&json!("21000"), "gas estimate").is_err());
+        assert!(parse_rpc_quantity(&json!("0x"), "gas estimate").is_err());
     }
 }
