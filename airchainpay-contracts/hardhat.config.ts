@@ -73,47 +73,49 @@ export default defineConfig({
   },
   verify: {
     etherscan: {
-      apiKey: {
-        base_sepolia: process.env.BASESCAN_API_KEY || process.env.ETHERSCAN_API_KEY || "",
-        core_testnet: process.env.CORE_SCAN_API_KEY || "",
-        core_mainnet: process.env.CORE_SCAN_API_KEY || "",
-        lisk_sepolia: process.env.LISK_SCAN_API_KEY || process.env.ETHERSCAN_API_KEY || "",
-        holesky: process.env.ETHERSCAN_API_KEY || "",
+      apiKey: process.env.ETHERSCAN_API_KEY || "",
+    },
+  },
+  chainDescriptors: {
+    1114: {
+      name: "Core Testnet",
+      blockExplorers: {
+        etherscan: {
+          name: "Core Scan",
+          url: "https://scan.test2.btcs.network/",
+          apiUrl: "https://api.test2.btcs.network/api",
+        },
       },
-      customChains: [
-        {
-          network: "core_testnet",
-          chainId: 1114,
-          urls: {
-            apiURL: "https://api.test2.btcs.network/api",
-            browserURL: "https://scan.test2.btcs.network/",
-          },
+    },
+    1116: {
+      name: "Core Mainnet",
+      blockExplorers: {
+        etherscan: {
+          name: "Core Scan",
+          url: "https://scan.coredao.org/",
+          apiUrl: "https://openapi.coredao.org/api",
         },
-        {
-          network: "core_mainnet",
-          chainId: 1116,
-          urls: {
-            apiURL: "https://openapi.coredao.org/api",
-            browserURL: "https://scan.coredao.org/",
-          },
+      },
+    },
+    4202: {
+      name: "Lisk Sepolia",
+      blockExplorers: {
+        etherscan: {
+          name: "Lisk Sepolia Explorer",
+          url: "https://sepolia.lisk.com/",
+          apiUrl: "https://api.sepolia.lisk.com/api",
         },
-        {
-          network: "lisk_sepolia",
-          chainId: 4202,
-          urls: {
-            apiURL: "https://api.sepolia.lisk.com/api",
-            browserURL: "https://sepolia.lisk.com/",
-          },
+      },
+    },
+    17000: {
+      name: "Ethereum Holesky",
+      blockExplorers: {
+        etherscan: {
+          name: "Etherscan",
+          url: "https://holesky.etherscan.io/",
+          apiUrl: "https://api-holesky.etherscan.io/api",
         },
-        {
-          network: "holesky",
-          chainId: 17000,
-          urls: {
-            apiURL: "https://api-holesky.etherscan.io/api",
-            browserURL: "https://holesky.etherscan.io/",
-          },
-        },
-      ],
+      },
     },
   },
   paths: {
