@@ -3,6 +3,7 @@
 //! This module contains secure storage operations for wallet data.
 
 use crate::domain::{Wallet, WalletInfo};
+use anyhow::Result;
 use crate::infrastructure::platform::{FileStorage, PlatformStorage};
 use crate::shared::error::WalletError;
 use crate::shared::types::WalletBackupInfo;
@@ -26,7 +27,7 @@ impl<'a> SecureStorage<'a> {
         Self { storage }
     }
 
-    pub async fn init(&self) -> Result<(), WalletError> {
+    pub async fn init(&self) -> Result<()> {
         log::info!("Initializing secure storage");
         Ok(())
     }
@@ -36,17 +37,17 @@ impl<'a> SecureStorage<'a> {
         key: &str,
         data: &[u8],
         password: &str,
-    ) -> Result<(), WalletError> {
+    ) -> Result<()> {
         let encrypted = self.encrypt_data(data, password).await?;
         self.storage.store(key, &encrypted)
     }
 
-    pub async fn retrieve_data(&self, key: &str, password: &str) -> Result<Vec<u8>, WalletError> {
+    pub async fn retrieve_data(&self, key: &str, password: &str) -> Result<Vec<u8>> {
         let encrypted = self.storage.retrieve(key)?;
         self.decrypt_data(&encrypted, password).await
     }
 
-    pub async fn delete_data(&self, key: &str) -> Result<(), WalletError> {
+    pub async fn delete_data(&self, key: &str) -> Result<()> {
         self.storage.delete(key)
     }
 
@@ -55,7 +56,7 @@ impl<'a> SecureStorage<'a> {
         &self,
         wallet: &Wallet,
         password: &str,
-    ) -> Result<WalletBackupInfo, WalletError> {
+    ) -> Result<WalletBackupInfo> {
         // Convert to safe WalletInfo for serialization
         let wallet_info = wallet.to_wallet_info();
 
@@ -109,7 +110,7 @@ impl<'a> SecureStorage<'a> {
         &self,
         backup: &WalletBackupInfo,
         password: &str,
-    ) -> Result<Wallet, WalletError> {
+    ) -> Result<Wallet> {
         let encrypted_data = STANDARD
             .decode(&backup.encrypted_data)
             .map_err(|e| WalletError::crypto(format!("Base64 decode failed: {}", e)))?;
@@ -156,7 +157,7 @@ impl<'a> SecureStorage<'a> {
         Ok(wallet)
     }
 
-    async fn encrypt_data(&self, data: &[u8], password: &str) -> Result<Vec<u8>, WalletError> {
+    async fn encrypt_data(&self, data: &[u8], password: &str) -> Result<Vec<u8>> {
         use aes_gcm::{
             aead::{generic_array::GenericArray, Aead},
             Aes256Gcm,
@@ -197,7 +198,7 @@ impl<'a> SecureStorage<'a> {
         &self,
         encrypted_data: &[u8],
         password: &str,
-    ) -> Result<Vec<u8>, WalletError> {
+    ) -> Result<Vec<u8>> {
         use aes_gcm::{
             aead::{generic_array::GenericArray, Aead},
             Aes256Gcm,
@@ -244,7 +245,7 @@ impl StorageManager {
         &self,
         wallet: &Wallet,
         password: &str,
-    ) -> Result<WalletBackupInfo, WalletError> {
+    ) -> Result<WalletBackupInfo> {
         // Use the same logic as SecureStorage
         let file_storage = FileStorage::new()?;
         let storage = SecureStorage::new(&file_storage);
@@ -255,7 +256,7 @@ impl StorageManager {
         &self,
         backup: &WalletBackupInfo,
         password: &str,
-    ) -> Result<Wallet, WalletError> {
+    ) -> Result<Wallet> {
         let file_storage = FileStorage::new()?;
         let storage = SecureStorage::new(&file_storage);
         storage.restore_wallet(backup, password).await
@@ -265,7 +266,7 @@ impl StorageManager {
         &self,
         wallet_id: &str,
         password: &str,
-    ) -> Result<Wallet, WalletError> {
+    ) -> Result<Wallet> {
         let file_storage = FileStorage::new()?;
         let storage = SecureStorage::new(&file_storage);
         let data = storage.retrieve_data(wallet_id, password).await?;
@@ -289,13 +290,13 @@ impl StorageManager {
 }
 
 /// Initialize storage
-pub async fn init() -> Result<(), WalletError> {
+pub async fn init() -> Result<()> {
     log::info!("Initializing storage");
     Ok(())
 }
 
 /// Cleanup storage
-pub async fn cleanup() -> Result<(), WalletError> {
+pub async fn cleanup() -> Result<()> {
     log::info!("Cleaning up storage");
     Ok(())
 }
@@ -332,7 +333,7 @@ mod tests {
     }
 
     impl PlatformStorage for MockStorage {
-        fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+        fn store(&self, key: &str, data: &[u8]) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -341,7 +342,7 @@ mod tests {
             Ok(())
         }
 
-        fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+        fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
             let storage = self
                 .data
                 .lock()
@@ -352,7 +353,7 @@ mod tests {
                 .ok_or_else(|| WalletError::crypto("Key not found".to_string()))
         }
 
-        fn delete(&self, key: &str) -> Result<(), WalletError> {
+        fn delete(&self, key: &str) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -361,7 +362,7 @@ mod tests {
             Ok(())
         }
 
-        fn exists(&self, key: &str) -> Result<bool, WalletError> {
+        fn exists(&self, key: &str) -> Result<bool> {
             let storage = self
                 .data
                 .lock()
@@ -369,7 +370,7 @@ mod tests {
             Ok(storage.contains_key(key))
         }
 
-        fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+        fn list_keys(&self) -> Result<Vec<String>> {
             let storage = self
                 .data
                 .lock()
