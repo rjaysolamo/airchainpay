@@ -227,7 +227,6 @@ mod tests {
         let _core = init_wallet_core()
             .await
             .expect("Failed to initialize wallet core");
-        assert!(true); // Basic initialization test
     }
 
     #[tokio::test]
