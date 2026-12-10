@@ -30,31 +30,26 @@ mod tests {
     #[test]
     fn test_crypto_module_imports() {
         // Test that all crypto modules can be imported
-
     }
 
     #[test]
     fn test_encryption_manager() {
         let _manager = EncryptionManager::new(EncryptionAlgorithm::AES256GCM);
-
     }
 
     #[test]
     fn test_hash_manager() {
         let _manager = HashManager::new();
-
     }
 
     #[test]
     fn test_password_hasher() {
         let _hasher = WalletPasswordHasher::new_default();
-
     }
 
     #[test]
     fn test_signature_manager() {
         let _manager = SignatureManager::new();
-
     }
 
     #[test]
