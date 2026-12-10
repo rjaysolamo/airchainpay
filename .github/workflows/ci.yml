@@ -59,6 +59,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Install protobuf compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
       - name: Format
         run: cargo fmt --all -- --check
       - name: Check
@@ -85,6 +87,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: airchainpay-relay-rust/airchainpay-relay -> target
+      - name: Install protobuf compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
       - name: Format
         run: cargo fmt --all -- --check
       - name: Check
