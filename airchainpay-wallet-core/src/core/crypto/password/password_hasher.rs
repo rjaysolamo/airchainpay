@@ -65,15 +65,15 @@ impl WalletPasswordHasher {
             .map_err(|e| WalletError::crypto(e.to_string()))?,
         );
 
-        let salt_str = SaltString::encode_b64(salt).unwrap();
-        let password_hash = argon2.hash_password(password.as_bytes(), &salt_str)?;
+        let salt_str = SaltString::encode_b64(salt).map_err(|error| WalletError::crypto(error.to_string()))?;
+        let password_hash = argon2.hash_password(password.as_bytes(), &salt_str).map_err(|error| WalletError::crypto(error.to_string()))?;
 
         Ok(password_hash.to_string())
     }
 
     /// Verify password using Argon2
     fn verify_argon2(&self, password: &str, hash: &str) -> WalletResult<bool> {
-        let password_hash = PasswordHash::new(hash)?;
+        let password_hash = PasswordHash::new(hash).map_err(|error| WalletError::crypto(error.to_string()))?;
         Ok(Argon2::default()
             .verify_password(password.as_bytes(), &password_hash)
             .is_ok())
