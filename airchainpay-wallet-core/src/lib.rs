@@ -73,7 +73,7 @@ pub use shared::types::TransactionHash;
 pub use shared::types::WalletBackup;
 
 // Initialize logging and configuration
-pub fn init() -> Result<(), Box<dyn std::error::Error>> {
+pub fn init() -> anyhow::Result<()> {
     // Initialize logging
     env_logger::init();
 
