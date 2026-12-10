@@ -34,7 +34,7 @@ jobs:
       - name: Refresh npm lockfiles without forced major upgrades
         run: |
           cd airchainpay-wallet
-          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --package-lock-only --no-fund
           cd ../airchainpay-contracts
           npm install --package-lock-only --ignore-scripts --no-audit
       - name: Refresh Cargo lockfiles
