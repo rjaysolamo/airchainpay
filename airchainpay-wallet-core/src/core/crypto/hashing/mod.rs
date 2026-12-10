@@ -43,4 +43,3 @@ impl HashResult {
         &self.algorithm
     }
 }
-
