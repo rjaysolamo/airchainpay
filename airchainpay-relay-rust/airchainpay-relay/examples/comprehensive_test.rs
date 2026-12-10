@@ -108,13 +108,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Test meta-transaction execution (this will fail but we can test the function call)
         match blockchain_manager
             .execute_meta_transaction(
-                *chain_id,
-                test_from,
-                test_to,
-                test_amount,
-                test_payment_ref.clone(),
-                test_deadline,
-                test_signature.clone(),
+                airchainpay_relay::infrastructure::blockchain::manager::MetaTransactionParams {
+                    chain_id: *chain_id,
+                    from: test_from,
+                    to: test_to,
+                    amount: test_amount,
+                    payment_reference: test_payment_ref.clone(),
+                    deadline: test_deadline,
+                    signature: test_signature.clone(),
+                },
             )
             .await
         {
