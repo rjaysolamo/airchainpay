@@ -16,7 +16,6 @@ mod tests {
     #[test]
     fn test_signature_manager_new() {
         let _manager = SignatureManager::new();
-        assert!(true); // Manager created successfully
     }
 
     #[test]
