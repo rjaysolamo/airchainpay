@@ -145,7 +145,7 @@ impl DeploymentScripts {
     fn generate_kubernetes_manifests(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<Vec<String>> {
         let mut manifests = Vec::new();
 
         // Deployment manifest
