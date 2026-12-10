@@ -46,11 +46,11 @@ uuid = { version = "1.18.0", features = ["v4"] }
 dotenv = "0.15.0"
 rlp = "0.6.1"
 ethers = { version = "2.0.14", default-features = false, features = ["rustls"] }
-bluest = "0.6.9"
+bluest = "0.7.0"
 futures-lite = "2.6.1"
 
 [target.'cfg(target_os = "android")'.dependencies]
-bluest = { version = "0.6.9", features = ["unstable"] }
+bluest = { version = "0.7.0", features = ["unstable"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 sys-info = "0.9.1"
