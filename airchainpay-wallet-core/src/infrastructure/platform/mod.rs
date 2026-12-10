@@ -52,19 +52,16 @@ impl PlatformFeatures {
         let platform_name = sys_info::os_type().unwrap_or_else(|_| "unknown".to_string());
         let architecture = "unknown".to_string();
         
-        // NOTE: these flags report device *capabilities*, not what this crate
-        // currently uses. Secure-enclave / hardware-backed key storage is not yet
-        // wired up — the `SecureEnclave` factory returns `NoSecureEnclave` for
-        // ALL platforms, and keys are held via encrypted file storage. Keep this
-        // in mind before gating security decisions on these values.
-        let (has_secure_enclave, has_biometric_auth, has_keychain, has_keystore, has_hardware_backed_storage) = match platform_name.as_str() {
-            "ios" => (true, true, true, false, true),
-            "android" => (true, true, true, true, true),
-            "macos" => (true, true, true, false, true),
-            "linux" => (false, false, false, false, false),
-            "windows" => (false, false, false, false, false),
-            _ => (false, false, false, false, false),
-        };
+        // No hardware-backed key storage, Keychain, Keystore, or biometric
+        // integration is implemented by this crate. Report only verified
+        // capabilities; encrypted file storage is not hardware-backed storage.
+        let (
+            has_secure_enclave,
+            has_biometric_auth,
+            has_keychain,
+            has_keystore,
+            has_hardware_backed_storage,
+        ) = (false, false, false, false, false);
 
         Self {
             has_secure_enclave,
