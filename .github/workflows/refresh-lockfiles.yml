@@ -54,6 +54,8 @@ jobs:
           npm ci
           npm run compile
           npm test
+      - name: Install Rust build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler libdbus-1-dev pkg-config
       - name: Verify Rust workspace and relay compile
         run: |
           cargo check --workspace --all-targets
