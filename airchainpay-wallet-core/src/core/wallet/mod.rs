@@ -406,5 +406,7 @@ mod tests {
 }
 
 impl Default for WalletManager {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
