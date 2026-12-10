@@ -11,7 +11,7 @@ pub mod transactions;
 pub mod wallet;
 
 /// Initialize core modules
-pub async fn init() -> Result<(), crate::shared::error::WalletError> {
+pub async fn init() -> Result<()> {
     log::info!("Initializing core modules");
 
     // Initialize storage module
@@ -28,7 +28,7 @@ pub async fn init() -> Result<(), crate::shared::error::WalletError> {
 }
 
 /// Cleanup core modules
-pub async fn cleanup() -> Result<(), crate::shared::error::WalletError> {
+pub async fn cleanup() -> Result<()> {
     log::info!("Cleaning up core modules");
 
     // Cleanup storage module
