@@ -71,6 +71,51 @@ export default defineConfig({
       accounts,
     },
   },
+  verify: {
+    etherscan: {
+      apiKey: {
+        base_sepolia: process.env.BASESCAN_API_KEY || process.env.ETHERSCAN_API_KEY || "",
+        core_testnet: process.env.CORE_SCAN_API_KEY || "",
+        core_mainnet: process.env.CORE_SCAN_API_KEY || "",
+        lisk_sepolia: process.env.LISK_SCAN_API_KEY || process.env.ETHERSCAN_API_KEY || "",
+        holesky: process.env.ETHERSCAN_API_KEY || "",
+      },
+      customChains: [
+        {
+          network: "core_testnet",
+          chainId: 1114,
+          urls: {
+            apiURL: "https://api.test2.btcs.network/api",
+            browserURL: "https://scan.test2.btcs.network/",
+          },
+        },
+        {
+          network: "core_mainnet",
+          chainId: 1116,
+          urls: {
+            apiURL: "https://openapi.coredao.org/api",
+            browserURL: "https://scan.coredao.org/",
+          },
+        },
+        {
+          network: "lisk_sepolia",
+          chainId: 4202,
+          urls: {
+            apiURL: "https://api.sepolia.lisk.com/api",
+            browserURL: "https://sepolia.lisk.com/",
+          },
+        },
+        {
+          network: "holesky",
+          chainId: 17000,
+          urls: {
+            apiURL: "https://api-holesky.etherscan.io/api",
+            browserURL: "https://holesky.etherscan.io/",
+          },
+        },
+      ],
+    },
+  },
   paths: {
     sources: "./contracts",
     tests: {
