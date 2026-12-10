@@ -3,6 +3,8 @@
 //! This module contains the core wallet functionality including
 //! wallet management, cryptography, storage, transactions, and BLE.
 
+use anyhow::Result;
+
 pub mod ble;
 pub mod crypto;
 pub mod nonce;
