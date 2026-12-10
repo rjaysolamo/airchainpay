@@ -363,10 +363,10 @@ pub mod error_utils {
 
     /// Handle blockchain-specific errors
     pub async fn handle_blockchain_error<T>(
-        result: Result<T, anyhow::Error>,
+        result: Result<T>,
         operation: &str,
         error_handler: &Arc<EnhancedErrorHandler>,
-    ) -> Result<T, HttpResponse> {
+    ) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
             Err(error) => {
@@ -415,19 +415,17 @@ pub mod error_utils {
                 };
                 let _ = error_handler.record_error(error_record).await;
 
-                Err(ErrorResponseBuilder::internal_server_error(&format!(
-                    "Blockchain operation failed: {error_msg}"
-                )))
+                Err(anyhow::anyhow!("Blockchain operation failed: {error_msg}"))
             }
         }
     }
 
     /// Handle storage-specific errors
     pub async fn handle_storage_error<T>(
-        result: Result<T, anyhow::Error>,
+        result: Result<T>,
         operation: &str,
         error_handler: &Arc<EnhancedErrorHandler>,
-    ) -> Result<T, HttpResponse> {
+    ) -> Result<T> {
         match result {
             Ok(value) => Ok(value),
             Err(error) => {
@@ -475,9 +473,7 @@ pub mod error_utils {
                 };
                 let _ = error_handler.record_error(error_record).await;
 
-                Err(ErrorResponseBuilder::internal_server_error(&format!(
-                    "Storage operation failed: {error_msg}"
-                )))
+                Err(anyhow::anyhow!("Storage operation failed: {error_msg}"))
             }
         }
     }
