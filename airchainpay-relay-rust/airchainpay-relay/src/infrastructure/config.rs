@@ -153,7 +153,7 @@ impl Default for ConfigStatus {
 #[allow(dead_code)]
 pub struct DynamicConfigManager {
     config: Arc<RwLock<Config>>,
-    config_watcher: Option<notify::FsEventWatcher>,
+    config_watcher: Option<notify::RecommendedWatcher>,
     reload_sender: watch::Sender<bool>,
     reload_receiver: watch::Receiver<bool>,
     config_file_path: String,
@@ -168,7 +168,7 @@ impl DynamicConfigManager {
 
         let (reload_sender, reload_receiver) = watch::channel(false);
 
-        let manager = Self {
+        let mut manager = Self {
             config: Arc::new(RwLock::new(config)),
             config_watcher: None,
             reload_sender,
@@ -209,7 +209,7 @@ impl DynamicConfigManager {
         self.update_config(new_config).await
     }
 
-    pub fn start_file_watcher(&self) -> Result<()> {
+    pub fn start_file_watcher(&mut self) -> Result<()> {
         let config_file_path = self.config_file_path.clone();
         let reload_sender = self.reload_sender.clone();
 
@@ -243,6 +243,7 @@ impl DynamicConfigManager {
             }
         });
 
+        self.config_watcher = Some(watcher);
         Ok(())
     }
 
