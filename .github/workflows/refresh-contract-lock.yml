@@ -23,9 +23,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: airchainpay-contracts/package-lock.json
-      - name: Regenerate lockfile with compatible security updates
+      - name: Regenerate lockfile from declared dependencies
         working-directory: airchainpay-contracts
-        run: npm audit fix --package-lock-only
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Apply non-breaking security updates
+        working-directory: airchainpay-contracts
+        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Install locked dependencies
         working-directory: airchainpay-contracts
         run: npm ci
