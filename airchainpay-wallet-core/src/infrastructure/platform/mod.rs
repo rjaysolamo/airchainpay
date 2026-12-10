@@ -93,9 +93,7 @@ impl PlatformFeatures {
 
     /// Get recommended security level for platform
     pub fn recommended_security_level(&self) -> SecurityLevel {
-        if self.has_secure_enclave {
-            SecurityLevel::High
-        } else if self.has_hardware_backed_storage {
+        if self.has_secure_enclave || self.has_hardware_backed_storage {
             SecurityLevel::High
         } else {
             SecurityLevel::Medium
@@ -170,23 +168,9 @@ impl PlatformManager {
     pub fn new() -> Result<Self> {
         let features = PlatformFeatures::detect();
 
-        let storage: Box<dyn PlatformStorage> = match features.platform_name.as_str() {
-            "ios" => Box::new(SecureFileStorage::new()?),
-            "android" => Box::new(SecureFileStorage::new()?),
-            _ => Box::new(SecureFileStorage::new()?),
-        };
-
-        let biometric_auth: Box<dyn BiometricAuth> = match features.platform_name.as_str() {
-            "ios" => Box::new(NoBiometricAuth::new()),
-            "android" => Box::new(NoBiometricAuth::new()),
-            _ => Box::new(NoBiometricAuth::new()),
-        };
-
-        let secure_enclave: Box<dyn SecureEnclave> = match features.platform_name.as_str() {
-            "ios" => Box::new(NoSecureEnclave::new()),
-            "macos" => Box::new(NoSecureEnclave::new()),
-            _ => Box::new(NoSecureEnclave::new()),
-        };
+        let storage: Box<dyn PlatformStorage> = Box::new(SecureFileStorage::new()?);
+        let biometric_auth: Box<dyn BiometricAuth> = Box::new(NoBiometricAuth::new());
+        let secure_enclave: Box<dyn SecureEnclave> = Box::new(NoSecureEnclave::new());
 
         Ok(Self {
             features,
@@ -237,10 +221,13 @@ impl SecureFileStorage {
         }
         #[cfg(test)]
         {
-            return Ok("test_password".to_string());
+            Ok("test_password".to_string())
         }
-        rpassword::prompt_password("Enter password for secure storage: ")
-            .map_err(|e| WalletError::crypto(format!("Password prompt failed: {}", e)))
+        #[cfg(not(test))]
+        {
+            rpassword::prompt_password("Enter password for secure storage: ")
+                .map_err(|error| WalletError::crypto(format!("Password prompt failed: {error}")))
+        }
     }
 
     // Helper: Derive encryption key from password using Argon2 with secure parameters
@@ -543,6 +530,12 @@ impl NoBiometricAuth {
     }
 }
 
+impl Default for NoBiometricAuth {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BiometricAuth for NoBiometricAuth {
     fn is_available(&self) -> Result<bool> {
         Ok(false)
@@ -571,6 +564,12 @@ pub struct NoSecureEnclave;
 impl NoSecureEnclave {
     pub fn new() -> Self {
         Self
+    }
+}
+
+impl Default for NoSecureEnclave {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
