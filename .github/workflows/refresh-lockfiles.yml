@@ -48,6 +48,9 @@ jobs:
           npm ci
           npm run lint
           npm test -- --runInBand
+      - name: Verify wallet dependency audit
+        working-directory: airchainpay-wallet
+        run: npm audit --audit-level=high
       - name: Verify contracts install, compile and tests
         working-directory: airchainpay-contracts
         run: |
