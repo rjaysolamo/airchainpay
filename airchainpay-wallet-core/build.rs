@@ -15,20 +15,12 @@ fn main() {
     match target_os.as_str() {
         "ios" => {
             println!("cargo:rustc-cfg=platform_ios");
-            println!("cargo:rustc-cfg=has_secure_enclave");
-            println!("cargo:rustc-cfg=has_keychain");
-            println!("cargo:rustc-cfg=has_biometric_auth");
         }
         "android" => {
             println!("cargo:rustc-cfg=platform_android");
-            println!("cargo:rustc-cfg=has_keystore");
-            println!("cargo:rustc-cfg=has_biometric_auth");
         }
         "macos" => {
             println!("cargo:rustc-cfg=platform_macos");
-            println!("cargo:rustc-cfg=has_secure_enclave");
-            println!("cargo:rustc-cfg=has_keychain");
-            println!("cargo:rustc-cfg=has_biometric_auth");
         }
         "linux" => {
             println!("cargo:rustc-cfg=platform_linux");
