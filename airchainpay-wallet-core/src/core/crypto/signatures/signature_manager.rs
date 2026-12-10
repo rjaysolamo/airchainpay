@@ -324,7 +324,7 @@ impl SignatureManager {
         );
 
         // Sign the message
-        let signature = self.secp.sign_ecdsa(secp_message.clone(), &secret_key);
+        let signature = self.secp.sign_ecdsa(secp_message, &secret_key);
         Ok(signature.to_string())
     }
 
