@@ -1,4 +1,5 @@
-const { ethers } = require("hardhat");
+import { network } from "hardhat";
+const { ethers } = await network.connect();
 
 async function main() {
   console.log("Deploying P2P Escrow contract...");
