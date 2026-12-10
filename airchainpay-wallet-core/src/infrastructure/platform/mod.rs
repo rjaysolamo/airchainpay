@@ -620,7 +620,10 @@ mod tests {
         assert!(!features.has_keychain);
         assert!(!features.has_keystore);
         assert!(!features.has_biometric_auth);
-        assert!(matches!(features.recommended_security_level(), SecurityLevel::Medium));
+        assert!(matches!(
+            features.recommended_security_level(),
+            SecurityLevel::Medium
+        ));
     }
 
     #[test]

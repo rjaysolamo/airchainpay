@@ -98,9 +98,9 @@ impl BLESecurityManager {
         }
         #[cfg(not(target_os = "android"))]
         {
-            let adapter = bluest::Adapter::default()
-                .await
-                .map_err(|error| WalletError::ble(format!("Failed to get Bluetooth adapter: {error}")))?;
+            let adapter = bluest::Adapter::default().await.map_err(|error| {
+                WalletError::ble(format!("Failed to get Bluetooth adapter: {error}"))
+            })?;
             adapter
                 .wait_available()
                 .await
