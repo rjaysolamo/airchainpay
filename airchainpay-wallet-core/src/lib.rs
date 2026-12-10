@@ -49,7 +49,6 @@ pub mod shared;
 // Re-export main types and traits
 use crate::core::storage::StorageManager;
 use crate::shared::types::WalletBackupInfo;
-use shared::error::WalletError;
 
 // Re-export specific components
 pub use core::ble::BLESecurityManager;
