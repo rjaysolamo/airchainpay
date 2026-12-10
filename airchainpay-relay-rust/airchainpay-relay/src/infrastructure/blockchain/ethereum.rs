@@ -72,7 +72,7 @@ pub struct NetworkStatus {
 pub async fn send_transaction(
     signed_tx: Vec<u8>,
     rpc_url: &str,
-) -> Result<TxHash, Box<dyn std::error::Error>> {
+) -> anyhow::Result<TxHash> {
     let provider = Provider::<Http>::try_from(rpc_url)?;
 
     let pending_tx = provider
@@ -90,7 +90,7 @@ pub fn validate_transaction_hash(hash: &str) -> bool {
     hash.parse::<H256>().is_ok()
 }
 
-pub fn parse_wei(amount: &str) -> Result<U256, Box<dyn std::error::Error>> {
+pub fn parse_wei(amount: &str) -> anyhow::Result<U256> {
     // Parse as base-10 integer (wei is always a whole number)
     Ok(U256::from_dec_str(amount)?)
 }
@@ -99,7 +99,7 @@ pub fn format_wei(amount: U256) -> String {
     amount.to_string()
 }
 
-pub fn parse_ether(amount: &str) -> Result<U256, Box<dyn std::error::Error>> {
+pub fn parse_ether(amount: &str) -> anyhow::Result<U256> {
     Ok(ethers::utils::parse_ether(amount)?)
 }
 
