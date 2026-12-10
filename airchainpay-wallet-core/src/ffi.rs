@@ -436,7 +436,7 @@ pub extern "C" fn wallet_core_delete_wallet(wallet_id: *const c_char) -> SecureR
     };
 
     // Delete the private key from secure storage
-    if let Err(_) = private_key.delete(&file_storage) {
+    if private_key.delete(&file_storage).is_err() {
         return SecureResult::error(14); // Deletion failed
     };
 
@@ -445,7 +445,7 @@ pub extern "C" fn wallet_core_delete_wallet(wallet_id: *const c_char) -> SecureR
 
 /// Free a C string with secure memory cleanup
 #[no_mangle]
-pub extern "C" fn wallet_core_free_string(ptr: *mut c_char) {
+pub unsafe extern "C" fn wallet_core_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         unsafe {
             let _ = CString::from_raw(ptr);
@@ -455,7 +455,7 @@ pub extern "C" fn wallet_core_free_string(ptr: *mut c_char) {
 
 /// Free a SecureResult with secure memory cleanup
 #[no_mangle]
-pub extern "C" fn wallet_core_free_result(result: *mut SecureResult) {
+pub unsafe extern "C" fn wallet_core_free_result(result: *mut SecureResult) {
     if !result.is_null() {
         unsafe {
             let result_ref = &mut *result;
