@@ -59,7 +59,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler libdbus-1-dev pkg-config
       - name: Format
         run: cargo fmt --all -- --check
       - name: Check
@@ -87,7 +87,7 @@ jobs:
         with:
           workspaces: airchainpay-relay-rust/airchainpay-relay -> target
       - name: Install protobuf compiler
-        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler libdbus-1-dev pkg-config
       - name: Format
         run: cargo fmt --all -- --check
       - name: Check
