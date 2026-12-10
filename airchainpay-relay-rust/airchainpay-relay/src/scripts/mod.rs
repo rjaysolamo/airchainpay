@@ -53,23 +53,23 @@ impl DeploymentScripts {
 
     fn validate_config(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         if config.environment.is_empty() {
-            return Err("Environment name is required".into());
+            return Err(anyhow::Error::msg("Environment name is required"));
         }
 
         if config.version.is_empty() {
-            return Err("Version is required".into());
+            return Err(anyhow::Error::msg("Version is required"));
         }
 
         if config.docker_image.is_empty() {
-            return Err("Docker image is required".into());
+            return Err(anyhow::Error::msg("Docker image is required"));
         }
 
         if config.port == 0 {
-            return Err("Port must be greater than 0".into());
+            return Err(anyhow::Error::msg("Port must be greater than 0"));
         }
 
         if config.replicas == 0 {
-            return Err("Replicas must be greater than 0".into());
+            return Err(anyhow::Error::msg("Replicas must be greater than 0"));
         }
 
         Ok(())
@@ -84,7 +84,7 @@ impl DeploymentScripts {
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Docker build failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Docker build failed: {error}")));
         }
 
         println!("Docker image built successfully");
@@ -100,7 +100,7 @@ impl DeploymentScripts {
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Docker push failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Docker push failed: {error}")));
         }
 
         println!("Docker image pushed successfully");
@@ -122,7 +122,7 @@ impl DeploymentScripts {
 
             if !output.status.success() {
                 let error = String::from_utf8_lossy(&output.stderr);
-                return Err(format!("Kubernetes deployment failed: {error}").into());
+                return Err(anyhow::Error::msg(format!("Kubernetes deployment failed: {error}")));
             }
         }
 
@@ -234,7 +234,7 @@ spec:
             .output()?;
 
         if !output.status.success() {
-            return Err("Deployment health check failed".into());
+            return Err(anyhow::Error::msg("Deployment health check failed"));
         }
 
         // Test API endpoint
@@ -257,7 +257,7 @@ spec:
             .output()?;
 
         if !output.status.success() {
-            return Err("Failed to get service IP".into());
+            return Err(anyhow::Error::msg("Failed to get service IP"));
         }
 
         let service_ip = String::from_utf8_lossy(&output.stdout);
@@ -267,7 +267,7 @@ spec:
         let response = reqwest::get(&health_url).await?;
 
         if !response.status().is_success() {
-            return Err("Health endpoint test failed".into());
+            return Err(anyhow::Error::msg("Health endpoint test failed"));
         }
 
         Ok(())
@@ -286,7 +286,7 @@ spec:
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Rollback failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Rollback failed: {error}")));
         }
 
         println!("Rollback completed successfully");
@@ -308,7 +308,7 @@ spec:
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Scale failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Scale failed: {error}")));
         }
 
         println!("Scale operation completed successfully");
@@ -390,7 +390,7 @@ impl UtilityScripts {
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Backup failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Backup failed: {error}")));
         }
 
         println!("Database backup created: {backup_file}");
@@ -401,7 +401,7 @@ impl UtilityScripts {
         println!("Restoring database from {backup_file}");
 
         if !Path::new(backup_file).exists() {
-            return Err("Backup file not found".into());
+            return Err(anyhow::Error::msg("Backup file not found"));
         }
 
         let output = Command::new("tar")
@@ -410,7 +410,7 @@ impl UtilityScripts {
 
         if !output.status.success() {
             let error = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Restore failed: {error}").into());
+            return Err(anyhow::Error::msg(format!("Restore failed: {error}")));
         }
 
         println!("Database restore completed");
@@ -508,6 +508,6 @@ pub async fn run_utility_script(script_name: &str) -> anyhow::Result<()> {
                 .parse()?;
             utility_scripts.cleanup_old_data(days).await
         }
-        _ => Err(format!("Unknown script: {script_name}").into()),
+        _ => Err(anyhow::Error::msg(format!("Unknown script: {script_name}"))),
     }
 }
