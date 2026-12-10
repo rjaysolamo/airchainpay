@@ -1,4 +1,5 @@
 use super::TransactionSignature;
+use anyhow::Result;
 use crate::core::crypto::keys::SecurePrivateKey;
 use crate::shared::error::WalletError;
 use crate::shared::types::Transaction;
