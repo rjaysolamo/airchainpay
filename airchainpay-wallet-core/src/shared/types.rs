@@ -248,7 +248,7 @@ pub struct PaymentRequest {
 }
 
 // Result types for better error handling
-pub type WalletResult<T> = Result<T, crate::shared::error::WalletError>;
+pub type WalletResult<T> = anyhow::Result<T>;
 
 #[cfg(test)]
 mod tests {
