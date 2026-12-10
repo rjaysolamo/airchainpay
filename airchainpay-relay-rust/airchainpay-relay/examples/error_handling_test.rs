@@ -20,7 +20,7 @@ async fn main() -> anyhow::Result<()> {
         }
         Err(e) => {
             println!("❌ Configuration loading failed: {}", e);
-            return Err(e.into());
+            return Err(e);
         }
     }
 
