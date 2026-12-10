@@ -100,7 +100,7 @@ impl BLESecurityManager {
         {
             let adapter = bluest::Adapter::default()
                 .await
-                .ok_or_else(|| WalletError::ble("No Bluetooth adapter found".to_string()))?;
+                .map_err(|error| WalletError::ble(format!("Failed to get Bluetooth adapter: {error}")))?;
             adapter
                 .wait_available()
                 .await
