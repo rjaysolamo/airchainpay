@@ -120,7 +120,7 @@ impl AuditLogger {
         }
     }
 
-    pub async fn log_event(&self, event: AuditEvent) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn log_event(&self, event: AuditEvent) -> anyhow::Result<()> {
         if !self.enabled {
             return Ok(());
         }
@@ -171,7 +171,7 @@ impl AuditLogger {
         user_id: Option<String>,
         ip_address: Option<String>,
         request_id: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -203,7 +203,7 @@ impl AuditLogger {
         user_id: Option<String>,
         ip_address: Option<String>,
         request_id: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -235,7 +235,7 @@ impl AuditLogger {
         error_message: Option<String>,
         details: HashMap<String, serde_json::Value>,
         request_id: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -269,7 +269,7 @@ impl AuditLogger {
         success: bool,
         details: HashMap<String, serde_json::Value>,
         error_message: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -303,7 +303,7 @@ impl AuditLogger {
         ip_address: Option<String>,
         user_id: Option<String>,
         request_id: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         details.insert(
             "endpoint".to_string(),
@@ -341,7 +341,7 @@ impl AuditLogger {
         success: bool,
         error_message: Option<String>,
         request_id: Option<String>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         details.insert(
             "original_size".to_string(),
@@ -393,7 +393,7 @@ impl AuditLogger {
     pub async fn log_api_request(
         &self,
         params: ApiRequestParams,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         details.insert(
             "endpoint".to_string(),
@@ -440,7 +440,7 @@ impl AuditLogger {
     pub async fn log_authentication(
         &self,
         params: AuthenticationParams,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -476,7 +476,7 @@ impl AuditLogger {
     pub async fn log_transaction(
         &self,
         params: TransactionParams,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         if let Some(hash) = &params.tx_hash {
             details.insert(
@@ -526,7 +526,7 @@ impl AuditLogger {
     pub async fn log_security_event(
         &self,
         params: SecurityEventParams,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -557,7 +557,7 @@ impl AuditLogger {
         resource: &str,
         success: bool,
         details: HashMap<String, serde_json::Value>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let mut details = details;
         details.insert(
             "duration_ms".to_string(),
@@ -828,14 +828,14 @@ impl AuditLogger {
         events.clear();
     }
 
-    pub async fn export_events(&self, file_path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn export_events(&self, file_path: &str) -> anyhow::Result<()> {
         let events = self.events.read().await;
         let json = serde_json::to_string_pretty(&*events)?;
         std::fs::write(file_path, json)?;
         Ok(())
     }
 
-    async fn write_to_file(&self, event: &AuditEvent) -> Result<(), Box<dyn std::error::Error>> {
+    async fn write_to_file(&self, event: &AuditEvent) -> anyhow::Result<()> {
         use std::fs::OpenOptions;
         use std::io::Write;
 
