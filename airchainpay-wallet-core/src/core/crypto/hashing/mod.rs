@@ -44,12 +44,3 @@ impl HashResult {
     }
 }
 
-#[cfg(test)]
-mod tests {
-
-    #[test]
-    fn test_hashing_module_imports() {
-        // Test that hashing module can be imported
-        assert!(true);
-    }
-}
