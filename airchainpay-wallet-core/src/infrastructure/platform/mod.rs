@@ -16,6 +16,7 @@
 //! are held in hardware — they are not.
 
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use crate::shared::types::SecurityLevel;
 use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit};
@@ -105,55 +106,55 @@ impl PlatformFeatures {
 /// Platform-specific storage implementation
 pub trait PlatformStorage {
     /// Store data securely
-    fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError>;
+    fn store(&self, key: &str, data: &[u8]) -> Result<()>;
 
     /// Retrieve data securely
-    fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError>;
+    fn retrieve(&self, key: &str) -> Result<Vec<u8>>;
 
     /// Delete data securely
-    fn delete(&self, key: &str) -> Result<(), WalletError>;
+    fn delete(&self, key: &str) -> Result<()>;
 
     /// Check if data exists
-    fn exists(&self, key: &str) -> Result<bool, WalletError>;
+    fn exists(&self, key: &str) -> Result<bool>;
 
     /// List all stored keys
-    fn list_keys(&self) -> Result<Vec<String>, WalletError>;
+    fn list_keys(&self) -> Result<Vec<String>>;
 }
 
 /// Platform-specific biometric authentication
 pub trait BiometricAuth {
     /// Check if biometric authentication is available
-    fn is_available(&self) -> Result<bool, WalletError>;
+    fn is_available(&self) -> Result<bool>;
 
     /// Authenticate using biometrics
-    fn authenticate(&self, reason: &str) -> Result<bool, WalletError>;
+    fn authenticate(&self, reason: &str) -> Result<bool>;
 
     /// Check if biometric authentication is enabled
-    fn is_enabled(&self) -> Result<bool, WalletError>;
+    fn is_enabled(&self) -> Result<bool>;
 
     /// Enable biometric authentication
-    fn enable(&self) -> Result<(), WalletError>;
+    fn enable(&self) -> Result<()>;
 
     /// Disable biometric authentication
-    fn disable(&self) -> Result<(), WalletError>;
+    fn disable(&self) -> Result<()>;
 }
 
 /// Platform-specific secure enclave operations
 pub trait SecureEnclave {
     /// Check if secure enclave is available
-    fn is_available(&self) -> Result<bool, WalletError>;
+    fn is_available(&self) -> Result<bool>;
 
     /// Generate key pair in secure enclave
-    fn generate_key_pair(&self, key_id: &str) -> Result<String, WalletError>;
+    fn generate_key_pair(&self, key_id: &str) -> Result<String>;
 
     /// Sign data using secure enclave
-    fn sign(&self, key_id: &str, data: &[u8]) -> Result<Vec<u8>, WalletError>;
+    fn sign(&self, key_id: &str, data: &[u8]) -> Result<Vec<u8>>;
 
     /// Get public key from secure enclave
-    fn get_public_key(&self, key_id: &str) -> Result<String, WalletError>;
+    fn get_public_key(&self, key_id: &str) -> Result<String>;
 
     /// Delete key from secure enclave
-    fn delete_key(&self, key_id: &str) -> Result<(), WalletError>;
+    fn delete_key(&self, key_id: &str) -> Result<()>;
 }
 
 /// Platform manager
@@ -166,7 +167,7 @@ pub struct PlatformManager {
 
 impl PlatformManager {
     /// Create a new platform manager
-    pub fn new() -> Result<Self, WalletError> {
+    pub fn new() -> Result<Self> {
         let features = PlatformFeatures::detect();
 
         let storage: Box<dyn PlatformStorage> = match features.platform_name.as_str() {
@@ -216,7 +217,7 @@ impl PlatformManager {
     }
 
     /// Initialize platform-specific features
-    pub fn init(&self) -> Result<(), WalletError> {
+    pub fn init(&self) -> Result<()> {
         Ok(())
     }
 }
@@ -225,12 +226,12 @@ impl PlatformManager {
 pub struct SecureFileStorage;
 
 impl SecureFileStorage {
-    pub fn new() -> Result<Self, WalletError> {
+    pub fn new() -> Result<Self> {
         Ok(Self {})
     }
 
     // Helper: Get password from env or prompt (tests are non-interactive)
-    fn get_password_string() -> Result<String, WalletError> {
+    fn get_password_string() -> Result<String> {
         if let Ok(pw) = env::var("WALLET_CORE_PASSWORD") {
             return Ok(pw);
         }
@@ -243,7 +244,7 @@ impl SecureFileStorage {
     }
 
     // Helper: Derive encryption key from password using Argon2 with secure parameters
-    fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, WalletError> {
+    fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
         let salt = argon2::password_hash::SaltString::encode_b64(salt)?;
         let argon2 = Argon2::new(
             argon2::Algorithm::Argon2id,
@@ -283,7 +284,7 @@ impl SecureFileStorage {
     }
 
     // Helper: Get or generate salt for a key
-    fn get_salt(key: &str) -> Result<Zeroizing<Vec<u8>>, WalletError> {
+    fn get_salt(key: &str) -> Result<Zeroizing<Vec<u8>>> {
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut salt_path = base_dir.join("airchainpay");
         fs::create_dir_all(&salt_path).ok();
@@ -312,14 +313,14 @@ impl SecureFileStorage {
     }
 
     // Helper: Get secure password from OS keyring or prompt
-    fn get_password() -> Result<Zeroizing<String>, WalletError> {
+    fn get_password() -> Result<Zeroizing<String>> {
         let password = Self::get_password_string()?;
         Ok(Zeroizing::new(password))
     }
 }
 
 impl PlatformStorage for SecureFileStorage {
-    fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+    fn store(&self, key: &str, data: &[u8]) -> Result<()> {
         let password = Self::get_password()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
@@ -341,7 +342,7 @@ impl PlatformStorage for SecureFileStorage {
         Ok(())
     }
 
-    fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+    fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
         let password = Self::get_password()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
@@ -362,7 +363,7 @@ impl PlatformStorage for SecureFileStorage {
         Ok(plaintext)
     }
 
-    fn delete(&self, key: &str) -> Result<(), WalletError> {
+    fn delete(&self, key: &str) -> Result<()> {
         let _ = fs::remove_file(Self::file_path(key));
 
         // Also delete the salt file
@@ -381,11 +382,11 @@ impl PlatformStorage for SecureFileStorage {
         Ok(())
     }
 
-    fn exists(&self, key: &str) -> Result<bool, WalletError> {
+    fn exists(&self, key: &str) -> Result<bool> {
         Ok(Self::file_path(key).exists())
     }
 
-    fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+    fn list_keys(&self) -> Result<Vec<String>> {
         // This is intentionally limited for security - we don't want to enumerate keys
         // In production, this should be restricted or require authentication
         Err(WalletError::crypto(
@@ -398,12 +399,12 @@ impl PlatformStorage for SecureFileStorage {
 pub struct FileStorage;
 
 impl FileStorage {
-    pub fn new() -> Result<Self, WalletError> {
+    pub fn new() -> Result<Self> {
         Ok(Self {})
     }
 
     // Helper: Get password from env or prompt (tests are non-interactive)
-    fn get_password_string() -> Result<String, WalletError> {
+    fn get_password_string() -> Result<String> {
         if let Ok(pw) = env::var("WALLET_CORE_PASSWORD") {
             return Ok(pw);
         }
@@ -416,7 +417,7 @@ impl FileStorage {
     }
 
     // Helper: Derive encryption key from password using Argon2
-    fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; 32], WalletError> {
+    fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; 32]> {
         let salt = argon2::password_hash::SaltString::encode_b64(salt)?;
         let argon2 = Argon2::default();
         let password_hash = argon2
@@ -444,7 +445,7 @@ impl FileStorage {
     }
 
     // Helper: Get or generate salt for a key
-    fn get_salt(key: &str) -> Result<Vec<u8>, WalletError> {
+    fn get_salt(key: &str) -> Result<Vec<u8>> {
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut salt_path = base_dir.join("airchainpay");
         fs::create_dir_all(&salt_path).ok();
@@ -465,7 +466,7 @@ impl FileStorage {
 }
 
 impl PlatformStorage for FileStorage {
-    fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+    fn store(&self, key: &str, data: &[u8]) -> Result<()> {
         let password = Self::get_password_string()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
@@ -483,7 +484,7 @@ impl PlatformStorage for FileStorage {
         Ok(())
     }
 
-    fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+    fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
         let password = Self::get_password_string()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
@@ -499,7 +500,7 @@ impl PlatformStorage for FileStorage {
         Ok(plaintext)
     }
 
-    fn delete(&self, key: &str) -> Result<(), WalletError> {
+    fn delete(&self, key: &str) -> Result<()> {
         let _ = fs::remove_file(Self::file_path(key));
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut salt_path = base_dir.join("airchainpay");
@@ -508,11 +509,11 @@ impl PlatformStorage for FileStorage {
         Ok(())
     }
 
-    fn exists(&self, key: &str) -> Result<bool, WalletError> {
+    fn exists(&self, key: &str) -> Result<bool> {
         Ok(Self::file_path(key).exists())
     }
 
-    fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+    fn list_keys(&self) -> Result<Vec<String>> {
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let dir = base_dir.join("airchainpay");
         let mut keys = vec![];
@@ -540,23 +541,23 @@ impl NoBiometricAuth {
 }
 
 impl BiometricAuth for NoBiometricAuth {
-    fn is_available(&self) -> Result<bool, WalletError> {
+    fn is_available(&self) -> Result<bool> {
         Ok(false)
     }
 
-    fn authenticate(&self, _reason: &str) -> Result<bool, WalletError> {
+    fn authenticate(&self, _reason: &str) -> Result<bool> {
         Ok(false)
     }
 
-    fn is_enabled(&self) -> Result<bool, WalletError> {
+    fn is_enabled(&self) -> Result<bool> {
         Ok(false)
     }
 
-    fn enable(&self) -> Result<(), WalletError> {
+    fn enable(&self) -> Result<()> {
         Ok(())
     }
 
-    fn disable(&self) -> Result<(), WalletError> {
+    fn disable(&self) -> Result<()> {
         Ok(())
     }
 }
@@ -571,31 +572,31 @@ impl NoSecureEnclave {
 }
 
 impl SecureEnclave for NoSecureEnclave {
-    fn is_available(&self) -> Result<bool, WalletError> {
+    fn is_available(&self) -> Result<bool> {
         Err(WalletError::config(
             "Secure enclave is not available on this platform.",
         ))
     }
 
-    fn generate_key_pair(&self, _key_id: &str) -> Result<String, WalletError> {
+    fn generate_key_pair(&self, _key_id: &str) -> Result<String> {
         Err(WalletError::config(
             "Secure enclave is not available on this platform.",
         ))
     }
 
-    fn sign(&self, _key_id: &str, _data: &[u8]) -> Result<Vec<u8>, WalletError> {
+    fn sign(&self, _key_id: &str, _data: &[u8]) -> Result<Vec<u8>> {
         Err(WalletError::config(
             "Secure enclave is not available on this platform.",
         ))
     }
 
-    fn get_public_key(&self, _key_id: &str) -> Result<String, WalletError> {
+    fn get_public_key(&self, _key_id: &str) -> Result<String> {
         Err(WalletError::config(
             "Secure enclave is not available on this platform.",
         ))
     }
 
-    fn delete_key(&self, _key_id: &str) -> Result<(), WalletError> {
+    fn delete_key(&self, _key_id: &str) -> Result<()> {
         Err(WalletError::config(
             "Secure enclave is not available on this platform.",
         ))
