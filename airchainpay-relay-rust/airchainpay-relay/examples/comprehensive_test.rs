@@ -3,7 +3,7 @@ use ethers::core::types::{Address, Bytes, U256};
 use std::str::FromStr;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     println!("🧪 AirChainPay Relay Comprehensive Testing");
     println!("==========================================\n");
 
@@ -237,7 +237,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn test_integration_flow() -> Result<(), Box<dyn std::error::Error>> {
+async fn test_integration_flow() -> anyhow::Result<()> {
     // Load configuration
     let config = Config::new()?;
 
