@@ -171,7 +171,7 @@ impl BackupManager {
 
         // Verify backup integrity if enabled
         if self.config.verify_integrity && !self.verify_backup_integrity(&backup_id).await? {
-            return Err("Backup integrity verification failed".into());
+            return Err(anyhow::Error::msg("Backup integrity verification failed"));
         }
 
         println!("Backup created: {backup_id} ({file_size} bytes)");
@@ -329,11 +329,10 @@ impl BackupManager {
         let output = cmd.output()?;
 
         if !output.status.success() {
-            return Err(format!(
+            return Err(anyhow::Error::msg(format!(
                 "Backup creation failed: {}",
                 String::from_utf8_lossy(&output.stderr)
-            )
-            .into());
+            )));
         }
 
         Ok(())
@@ -376,14 +375,14 @@ impl BackupManager {
                 Path::new(&self.config.backup_dir).join(format!("{backup_id}.tar.gz"));
 
             if !backup_path.exists() {
-                return Err("Backup file not found".into());
+                return Err(anyhow::Error::msg("Backup file not found"));
             }
 
             // Verify checksum if integrity verification is enabled
             if options.verify_integrity {
                 let current_checksum = self.calculate_checksum(&backup_path).await?;
                 if current_checksum != metadata.checksum {
-                    return Err("Backup file checksum verification failed".into());
+                    return Err(anyhow::Error::msg("Backup file checksum verification failed"));
                 }
             }
 
@@ -405,11 +404,10 @@ impl BackupManager {
             let output = cmd.output()?;
 
             if !output.status.success() {
-                return Err(format!(
+                return Err(anyhow::Error::msg(format!(
                     "Backup restoration failed: {}",
                     String::from_utf8_lossy(&output.stderr)
-                )
-                .into());
+                )));
             }
 
             // Verify restored files
@@ -436,7 +434,7 @@ impl BackupManager {
                 timestamp: Utc::now(),
             })
         } else {
-            Err("Backup not found".into())
+            Err(anyhow::Error::msg("Backup not found"))
         }
     }
 
