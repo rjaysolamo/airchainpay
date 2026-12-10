@@ -242,13 +242,11 @@ mod tests {
         let storage = MockStorage::new();
         let key = SecurePrivateKey::generate("test_key_with".to_string(), &storage)
             .expect("Failed to generate secure private key");
-        let result = key
-            .with_key(&storage, |key_bytes| {
-                assert_eq!(key_bytes.len(), PRIVATE_KEY_SIZE);
-                Ok(())
-            })
-            .expect("Failed to execute with_key operation");
-        assert_eq!(result, ());
+        key.with_key(&storage, |key_bytes| {
+            assert_eq!(key_bytes.len(), PRIVATE_KEY_SIZE);
+            Ok(())
+        })
+        .expect("Failed to execute with_key operation");
     }
 
     #[test]
