@@ -404,3 +404,7 @@ mod tests {
             .starts_with("http"));
     }
 }
+
+impl Default for WalletManager {
+    fn default() -> Self { Self::new() }
+}
