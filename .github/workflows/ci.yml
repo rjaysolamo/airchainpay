@@ -34,7 +34,7 @@ jobs:
           cargo update
           for directory in airchainpay-wallet airchainpay-contracts airchainpay-landing; do
             if [ -f "$directory/package-lock.json" ]; then
-              (cd "$directory" && npm audit fix)
+              (cd "$directory" && npm audit fix) || echo "Some fixes require a reviewed major-version upgrade in $directory; security audit remains blocking."
             fi
           done
       - name: Format
