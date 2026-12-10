@@ -97,7 +97,7 @@ impl AuthManager {
     /// Verify a JWT token using the ambient (env-derived) secret.
     ///
     /// Prefer [`verify_jwt_token_with_secret`] with the configured secret.
-    pub fn verify_jwt_token(token: &str) -> Result<Claims, Box<dyn std::error::Error>> {
+    pub fn verify_jwt_token(token: &str) -> anyhow::Result<Claims> {
         let secret = Self::get_or_generate_jwt_secret();
         Self::verify_jwt_token_with_secret(token, &secret)
     }
@@ -106,7 +106,7 @@ impl AuthManager {
     pub fn verify_jwt_token_with_secret(
         token: &str,
         secret: &str,
-    ) -> Result<Claims, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<Claims> {
         let token_data = decode::<Claims>(
             token,
             &DecodingKey::from_secret(secret.as_ref()),
@@ -185,7 +185,7 @@ pub fn generate_jwt_token(subject: &str, token_type: &str) -> String {
 
 // Public function for verifying JWT tokens
 #[allow(dead_code)]
-pub fn verify_jwt_token(token: &str) -> Result<Claims, Box<dyn std::error::Error>> {
+pub fn verify_jwt_token(token: &str) -> anyhow::Result<Claims> {
     AuthManager::verify_jwt_token(token)
 }
 
