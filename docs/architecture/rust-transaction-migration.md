@@ -16,6 +16,12 @@
 - The existing Rust C FFI is not yet wired to a React Native native module. Its current exported surface does not provide the complete transaction lifecycle required by the app.
 - The Rust transaction manager currently signs legacy transactions and has incomplete RPC error/receipt handling. It is not yet a safe drop-in replacement for the app's Ethers.js services.
 
+## Progress
+
+- The existing Rust transaction manager now reuses its HTTP client, surfaces JSON-RPC and HTTP errors, validates returned transaction hashes and quantities, and distinguishes pending, successful, and reverted receipts. It no longer treats a JSON `result: null` as confirmation or substitutes fake gas estimates/prices when RPC data is missing.
+- This is a correctness improvement to the Rust foundation, not completion of the client migration. The mobile app still uses Ethers.js for transaction construction, wallet signing, and contract calls.
+- The native React Native bridge, stable wallet identifier contract, EIP-1559 signing, and EIP-712 signing remain outstanding.
+
 ## Migration stages
 
 ### M1 — Native bridge and stable wallet identity
