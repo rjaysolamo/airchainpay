@@ -8,7 +8,7 @@
     "deploy": "hardhat run scripts/deploy.js"
   },
   "devDependencies": {
-    "@nomicfoundation/hardhat-toolbox": "6.0.0",
+    "@nomicfoundation/hardhat-toolbox": "6.1.2",
     "hardhat": "2.30.0"
   },
   "dependencies": {
