@@ -171,7 +171,7 @@ where
             let path = req.path().to_string();
 
             // 2. Explicitly exempt paths (e.g. token minting).
-            if config.exempt_paths.iter().any(|p| path == *p) {
+            if config.exempt_paths.contains(&path) {
                 let res = service.call(req).await?;
                 return Ok(res.map_into_boxed_body());
             }
