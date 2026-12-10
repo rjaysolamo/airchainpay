@@ -1,4 +1,5 @@
 use super::{EncryptedData, EncryptionAlgorithm};
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::WalletResult;
 use aes_gcm::aead::Aead;
