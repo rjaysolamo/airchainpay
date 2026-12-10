@@ -5,6 +5,7 @@ on:
     branches: [refactor/bluetooth-crypto-wallet]
     paths:
       - "airchainpay-contracts/package.json"
+      - ".github/workflows/refresh-contract-lock.yml"
 
 permissions:
   contents: write
