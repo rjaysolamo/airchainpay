@@ -126,7 +126,9 @@ impl TransactionManager {
         signed_transaction: &SignedTransaction,
     ) -> Result<TransactionHash, WalletError> {
         if signed_transaction.signature.is_empty() {
-            return Err(WalletError::validation("Signed transaction cannot be empty"));
+            return Err(WalletError::validation(
+                "Signed transaction cannot be empty",
+            ));
         }
 
         let tx_hex = format!("0x{}", hex::encode(&signed_transaction.signature));
@@ -138,7 +140,9 @@ impl TransactionManager {
             .filter(|hash| {
                 hash.starts_with("0x")
                     && hash.len() == 66
-                    && hash[2..].chars().all(|character| character.is_ascii_hexdigit())
+                    && hash[2..]
+                        .chars()
+                        .all(|character| character.is_ascii_hexdigit())
             })
             .ok_or_else(|| WalletError::network("RPC returned an invalid transaction hash"))?;
 
@@ -244,7 +248,9 @@ mod tests {
             .await;
 
         assert!(transaction.is_ok());
-        let Some(transaction) = transaction.ok() else { return; };
+        let Some(transaction) = transaction.ok() else {
+            return;
+        };
         assert_eq!(transaction.to, "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6");
         assert_eq!(transaction.value, "1000000000000000000");
         assert_eq!(transaction.chain_id, 1114);
@@ -281,7 +287,10 @@ mod tests {
 
     #[test]
     fn rpc_quantity_requires_valid_hex() {
-        assert_eq!(parse_rpc_quantity(&json!("0x5208"), "gas estimate").ok(), Some(21_000));
+        assert_eq!(
+            parse_rpc_quantity(&json!("0x5208"), "gas estimate").ok(),
+            Some(21_000)
+        );
         assert!(parse_rpc_quantity(&json!("21000"), "gas estimate").is_err());
         assert!(parse_rpc_quantity(&json!("0x"), "gas estimate").is_err());
     }
