@@ -95,23 +95,9 @@ pub const DESCRIPTION: &str = env!("CARGO_PKG_DESCRIPTION");
 #[cfg(feature = "ffi")]
 pub mod ffi;
 
-#[cfg(feature = "wasm")]
-pub mod wasm;
-
-#[cfg(feature = "no_std")]
-pub mod no_std;
-
 // Re-export FFI functions when feature is enabled
 #[cfg(feature = "ffi")]
 pub use ffi::*;
-
-// Re-export WASM functions when feature is enabled
-#[cfg(feature = "wasm")]
-pub use wasm::*;
-
-// Re-export no_std functions when feature is enabled
-#[cfg(feature = "no_std")]
-pub use no_std::*;
 
 /// Initialize the wallet core with configuration from .env or safe defaults
 pub async fn init_wallet_core() -> Result<WalletCore, WalletError> {
