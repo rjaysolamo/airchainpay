@@ -338,7 +338,7 @@ impl SecurityAuditor {
             for recommendation in &audit_result.recommendations {
                 report.push_str(&format!("  💡 {}\n", recommendation));
             }
-            report.push_str("\n");
+            report.push('\n');
         }
 
         report.push_str("Security Features Implemented:\n");
