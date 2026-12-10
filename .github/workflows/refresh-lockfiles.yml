@@ -1,4 +1,5 @@
 name: Refresh dependency lockfiles
+# Triggered only on the dedicated PR branch.
 
 on:
   push:
