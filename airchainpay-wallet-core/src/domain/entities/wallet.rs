@@ -4,8 +4,8 @@
 //! that represent the core business concept of a cryptocurrency wallet.
 
 use crate::shared::error::WalletError;
-use anyhow::Result;
 use crate::shared::types::{Address, Amount, Balance as BalanceType, Network};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 

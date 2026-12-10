@@ -3,10 +3,10 @@
 //! This module handles transaction data persistence and retrieval.
 
 use crate::infrastructure::platform::FileStorage;
-use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::SignedTransaction;
 use crate::shared::types::{Network, TransactionStatus};
+use anyhow::Result;
 use async_trait::async_trait;
 use ethers::providers::{Http, Middleware, Provider};
 use ethers::types::H256;
@@ -31,10 +31,7 @@ pub trait TransactionRepository {
     ) -> Result<crate::shared::types::TransactionReceipt>;
 
     /// List transactions for wallet
-    async fn list_transactions(
-        &self,
-        wallet_id: &str,
-    ) -> Result<Vec<SignedTransaction>>;
+    async fn list_transactions(&self, wallet_id: &str) -> Result<Vec<SignedTransaction>>;
 }
 
 #[async_trait]
@@ -90,10 +87,7 @@ impl TransactionRepository for FileStorage {
             chain_id,
         })
     }
-    async fn list_transactions(
-        &self,
-        _wallet_id: &str,
-    ) -> Result<Vec<SignedTransaction>> {
+    async fn list_transactions(&self, _wallet_id: &str) -> Result<Vec<SignedTransaction>> {
         let dir = PathBuf::from("transactions");
         let mut txs = Vec::new();
         if let Ok(entries) = fs::read_dir(dir) {

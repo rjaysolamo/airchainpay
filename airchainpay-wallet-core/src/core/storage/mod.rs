@@ -3,12 +3,12 @@
 //! This module contains secure storage operations for wallet data.
 
 use crate::domain::{Wallet, WalletInfo};
-use anyhow::Result;
 use crate::infrastructure::platform::{FileStorage, PlatformStorage};
 use crate::shared::error::WalletError;
 use crate::shared::types::WalletBackupInfo;
 use aes_gcm::aead::{generic_array::GenericArray, Aead};
 use aes_gcm::{Aes256Gcm, KeyInit};
+use anyhow::Result;
 use argon2::{Argon2, PasswordHasher};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -32,12 +32,7 @@ impl<'a> SecureStorage<'a> {
         Ok(())
     }
 
-    pub async fn store_data(
-        &self,
-        key: &str,
-        data: &[u8],
-        password: &str,
-    ) -> Result<()> {
+    pub async fn store_data(&self, key: &str, data: &[u8], password: &str) -> Result<()> {
         let encrypted = self.encrypt_data(data, password).await?;
         self.storage.store(key, &encrypted)
     }
@@ -52,11 +47,7 @@ impl<'a> SecureStorage<'a> {
     }
 
     /// Backup wallet securely (no private keys in wallet struct)
-    pub async fn backup_wallet(
-        &self,
-        wallet: &Wallet,
-        password: &str,
-    ) -> Result<WalletBackupInfo> {
+    pub async fn backup_wallet(&self, wallet: &Wallet, password: &str) -> Result<WalletBackupInfo> {
         // Convert to safe WalletInfo for serialization
         let wallet_info = wallet.to_wallet_info();
 
@@ -194,11 +185,7 @@ impl<'a> SecureStorage<'a> {
         Ok(result)
     }
 
-    async fn decrypt_data(
-        &self,
-        encrypted_data: &[u8],
-        password: &str,
-    ) -> Result<Vec<u8>> {
+    async fn decrypt_data(&self, encrypted_data: &[u8], password: &str) -> Result<Vec<u8>> {
         use aes_gcm::{
             aead::{generic_array::GenericArray, Aead},
             Aes256Gcm,
@@ -241,11 +228,7 @@ impl StorageManager {
         Self {}
     }
 
-    pub async fn backup_wallet(
-        &self,
-        wallet: &Wallet,
-        password: &str,
-    ) -> Result<WalletBackupInfo> {
+    pub async fn backup_wallet(&self, wallet: &Wallet, password: &str) -> Result<WalletBackupInfo> {
         // Use the same logic as SecureStorage
         let file_storage = FileStorage::new()?;
         let storage = SecureStorage::new(&file_storage);
@@ -262,11 +245,7 @@ impl StorageManager {
         storage.restore_wallet(backup, password).await
     }
 
-    pub async fn load_wallet(
-        &self,
-        wallet_id: &str,
-        password: &str,
-    ) -> Result<Wallet> {
+    pub async fn load_wallet(&self, wallet_id: &str, password: &str) -> Result<Wallet> {
         let file_storage = FileStorage::new()?;
         let storage = SecureStorage::new(&file_storage);
         let data = storage.retrieve_data(wallet_id, password).await?;

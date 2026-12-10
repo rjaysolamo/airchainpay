@@ -3,9 +3,9 @@
 //! This module handles wallet creation, management, and operations.
 
 use crate::domain::{SecureWallet, WalletBalance};
-use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::{Network, SignedTransaction, Transaction};
+use anyhow::Result;
 use ethers::types::U256;
 use reqwest::Client;
 
@@ -41,10 +41,7 @@ pub(crate) fn resolve_rpc_url(network: &Network) -> Result<String> {
 /// therefore does NOT require an in-memory wallet map. The FFI balance entry
 /// point calls this directly, fixing the previous bug where a freshly-created,
 /// empty `WalletManager` always returned `WalletNotFound`.
-pub(crate) async fn fetch_native_balance(
-    address: &str,
-    network: &Network,
-) -> Result<String> {
+pub(crate) async fn fetch_native_balance(address: &str, network: &Network) -> Result<String> {
     let rpc_url = resolve_rpc_url(network)?;
 
     let client = Client::new();
@@ -268,11 +265,7 @@ impl WalletManager {
     }
 
     /// Sign a message using a wallet's private key
-    pub async fn sign_message(
-        &self,
-        wallet_id: &str,
-        message: &str,
-    ) -> Result<String> {
+    pub async fn sign_message(&self, wallet_id: &str, message: &str) -> Result<String> {
         // Get secure storage and key manager
         let file_storage = crate::infrastructure::platform::FileStorage::new()?;
         let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
@@ -336,11 +329,7 @@ impl WalletManager {
     }
 
     /// Update wallet balance (uses wallet's configured network and currency)
-    pub async fn update_balance(
-        &self,
-        wallet_id: &str,
-        balance: String,
-    ) -> Result<()> {
+    pub async fn update_balance(&self, wallet_id: &str, balance: String) -> Result<()> {
         let (network, currency) = {
             let wallets = self.wallets.read().await;
             if let Some(wallet) = wallets.get(wallet_id) {

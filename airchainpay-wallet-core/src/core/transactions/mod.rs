@@ -4,11 +4,11 @@
 //! only an explicit successful receipt is considered confirmed.
 
 use crate::core::crypto::signatures::SignatureManager;
-use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::{
     Amount, Network, SignedTransaction, Transaction, TransactionHash, TransactionStatus,
 };
+use anyhow::Result;
 use reqwest::Client;
 use serde_json::{json, Value};
 

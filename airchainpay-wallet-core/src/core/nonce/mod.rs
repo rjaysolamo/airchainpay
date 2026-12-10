@@ -34,8 +34,8 @@
 //! written to hardware storage before any caller can observe the signed payload.
 
 use crate::infrastructure::platform::PlatformStorage;
-use anyhow::Result;
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Keccak256};
 use std::sync::Mutex;
@@ -579,9 +579,8 @@ mod tests {
         let storage = MockStorage::new();
         let mgr = OfflineSequenceManager::new(&storage);
 
-        let failing = |_d: &[u8]| -> Result<Vec<u8>> {
-            Err(WalletError::crypto("signer unavailable"))
-        };
+        let failing =
+            |_d: &[u8]| -> Result<Vec<u8>> { Err(WalletError::crypto("signer unavailable")) };
         let err = mgr
             .sign_offline_payment(input("100"), "1000", failing)
             .unwrap_err();

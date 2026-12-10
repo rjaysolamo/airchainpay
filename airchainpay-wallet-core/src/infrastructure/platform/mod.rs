@@ -16,10 +16,10 @@
 //! are held in hardware — they are not.
 
 use crate::shared::error::WalletError;
-use anyhow::Result;
 use crate::shared::types::SecurityLevel;
 use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit};
+use anyhow::Result;
 use argon2::{Argon2, PasswordHasher};
 use rand_core::OsRng;
 use rand_core::RngCore;

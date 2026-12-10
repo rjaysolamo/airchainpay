@@ -10,8 +10,8 @@
 //! - Key exposure prevention validation
 
 use crate::shared::constants::*;
-use anyhow::Result;
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use rand_core::RngCore;
 use zeroize::Zeroizing;
 

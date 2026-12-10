@@ -1,7 +1,7 @@
 use super::{PasswordAlgorithm, PasswordConfig};
-use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::WalletResult;
+use anyhow::Result;
 use argon2::password_hash::SaltString;
 use argon2::PasswordHasher;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};

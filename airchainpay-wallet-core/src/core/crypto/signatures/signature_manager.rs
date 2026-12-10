@@ -1,9 +1,9 @@
 use super::TransactionSignature;
-use anyhow::Result;
 use crate::core::crypto::keys::SecurePrivateKey;
 use crate::shared::error::WalletError;
 use crate::shared::types::Transaction;
 use crate::shared::WalletResult;
+use anyhow::Result;
 use ethers::types::U256;
 use rlp::RlpStream;
 use secp256k1::ecdsa::{RecoverableSignature, RecoveryId, Signature};

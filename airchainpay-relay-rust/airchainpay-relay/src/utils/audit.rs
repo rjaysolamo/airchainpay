@@ -390,10 +390,7 @@ impl AuditLogger {
         self.log_event(event).await
     }
 
-    pub async fn log_api_request(
-        &self,
-        params: ApiRequestParams,
-    ) -> anyhow::Result<()> {
+    pub async fn log_api_request(&self, params: ApiRequestParams) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         details.insert(
             "endpoint".to_string(),
@@ -437,10 +434,7 @@ impl AuditLogger {
         self.log_event(event).await
     }
 
-    pub async fn log_authentication(
-        &self,
-        params: AuthenticationParams,
-    ) -> anyhow::Result<()> {
+    pub async fn log_authentication(&self, params: AuthenticationParams) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -473,10 +467,7 @@ impl AuditLogger {
         self.log_event(event).await
     }
 
-    pub async fn log_transaction(
-        &self,
-        params: TransactionParams,
-    ) -> anyhow::Result<()> {
+    pub async fn log_transaction(&self, params: TransactionParams) -> anyhow::Result<()> {
         let mut details = HashMap::new();
         if let Some(hash) = &params.tx_hash {
             details.insert(
@@ -523,10 +514,7 @@ impl AuditLogger {
         self.log_event(event).await
     }
 
-    pub async fn log_security_event(
-        &self,
-        params: SecurityEventParams,
-    ) -> anyhow::Result<()> {
+    pub async fn log_security_event(&self, params: SecurityEventParams) -> anyhow::Result<()> {
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),

@@ -4,9 +4,9 @@
 //! for cryptographic operations in the wallet core.
 
 use super::SecurePrivateKey;
-use anyhow::Result;
 use crate::infrastructure::platform::PlatformStorage;
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use bip32::{DerivationPath, XPrv};
 use secp256k1::{PublicKey, Secp256k1, SecretKey};
 use std::str::FromStr;
@@ -38,11 +38,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Import a private key and persist it securely
-    pub fn import_private_key(
-        &self,
-        key_id: &str,
-        key_bytes: &[u8],
-    ) -> Result<SecurePrivateKey> {
+    pub fn import_private_key(&self, key_id: &str, key_bytes: &[u8]) -> Result<SecurePrivateKey> {
         SecurePrivateKey::from_bytes(key_id.to_string(), key_bytes, self.storage)
     }
 
@@ -94,11 +90,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Sign a message using a private key without loading it into memory
-    pub fn sign_message(
-        &self,
-        private_key: &SecurePrivateKey,
-        message: &str,
-    ) -> Result<String> {
+    pub fn sign_message(&self, private_key: &SecurePrivateKey, message: &str) -> Result<String> {
         private_key.with_key(self.storage, |key_bytes| {
             let secret_key = SecretKey::from_byte_array(
                 key_bytes
@@ -158,10 +150,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Validate a private key without loading it into memory
-    pub fn validate_private_key(
-        &self,
-        private_key: &SecurePrivateKey,
-    ) -> Result<bool> {
+    pub fn validate_private_key(&self, private_key: &SecurePrivateKey) -> Result<bool> {
         private_key.with_key(self.storage, |key_bytes| {
             let secret_key = SecretKey::from_byte_array(
                 key_bytes

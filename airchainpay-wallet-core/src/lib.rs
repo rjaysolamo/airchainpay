@@ -37,8 +37,8 @@
 //! let signature = wallet_manager.sign_message(&wallet, "Transaction Signed Succesfully").await?;
 //! ```
 
-use dotenv::dotenv;
 use anyhow::Result;
+use dotenv::dotenv;
 use std::env;
 
 // Re-export main modules for easy access
@@ -192,11 +192,7 @@ impl WalletCore {
         Ok(Wallet::from(wallet))
     }
 
-    pub async fn sign_message(
-        &self,
-        wallet: &Wallet,
-        message: &str,
-    ) -> Result<String> {
+    pub async fn sign_message(&self, wallet: &Wallet, message: &str) -> Result<String> {
         self.wallet_manager.sign_message(&wallet.id, message).await
     }
 
@@ -204,20 +200,12 @@ impl WalletCore {
         self.wallet_manager.get_balance(&wallet.id).await
     }
 
-    pub async fn backup_wallet(
-        &self,
-        wallet: &Wallet,
-        password: &str,
-    ) -> Result<WalletBackup> {
+    pub async fn backup_wallet(&self, wallet: &Wallet, password: &str) -> Result<WalletBackup> {
         let backup_info = self.storage.backup_wallet(wallet, password).await?;
         Ok(WalletBackup::from(backup_info))
     }
 
-    pub async fn restore_wallet(
-        &self,
-        backup: &WalletBackup,
-        password: &str,
-    ) -> Result<Wallet> {
+    pub async fn restore_wallet(&self, backup: &WalletBackup, password: &str) -> Result<Wallet> {
         let backup_info = WalletBackupInfo::from(backup.clone());
         self.storage.restore_wallet(&backup_info, password).await
     }

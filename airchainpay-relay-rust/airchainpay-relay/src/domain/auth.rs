@@ -103,10 +103,7 @@ impl AuthManager {
     }
 
     /// Verify a JWT token against an explicit secret.
-    pub fn verify_jwt_token_with_secret(
-        token: &str,
-        secret: &str,
-    ) -> anyhow::Result<Claims> {
+    pub fn verify_jwt_token_with_secret(token: &str, secret: &str) -> anyhow::Result<Claims> {
         let token_data = decode::<Claims>(
             token,
             &DecodingKey::from_secret(secret.as_ref()),

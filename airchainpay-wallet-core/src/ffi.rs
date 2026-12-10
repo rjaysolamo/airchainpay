@@ -10,9 +10,9 @@
 //! - Error handling that doesn't leak sensitive information
 
 use crate::domain::Wallet;
-use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::Network;
+use anyhow::Result;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;

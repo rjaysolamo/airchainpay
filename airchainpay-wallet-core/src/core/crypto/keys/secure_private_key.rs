@@ -1,6 +1,6 @@
 use crate::shared::constants::*;
-use anyhow::Result;
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Secure private key wrapper that never stores keys in memory

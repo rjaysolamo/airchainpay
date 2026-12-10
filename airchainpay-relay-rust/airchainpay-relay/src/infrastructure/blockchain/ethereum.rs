@@ -69,10 +69,7 @@ pub struct NetworkStatus {
     pub network_details: HashMap<String, serde_json::Value>,
 }
 
-pub async fn send_transaction(
-    signed_tx: Vec<u8>,
-    rpc_url: &str,
-) -> anyhow::Result<TxHash> {
+pub async fn send_transaction(signed_tx: Vec<u8>, rpc_url: &str) -> anyhow::Result<TxHash> {
     let provider = Provider::<Http>::try_from(rpc_url)?;
 
     let pending_tx = provider

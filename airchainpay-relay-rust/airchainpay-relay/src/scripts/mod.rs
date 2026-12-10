@@ -26,10 +26,7 @@ pub struct ResourceConfig {
 pub struct DeploymentScripts;
 
 impl DeploymentScripts {
-    pub async fn deploy(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    pub async fn deploy(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         println!(
             "Starting deployment for environment: {}",
             config.environment
@@ -78,10 +75,7 @@ impl DeploymentScripts {
         Ok(())
     }
 
-    async fn build_docker_image(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    async fn build_docker_image(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         println!("Building Docker image...");
 
         let output = Command::new("docker")
@@ -97,10 +91,7 @@ impl DeploymentScripts {
         Ok(())
     }
 
-    async fn push_docker_image(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    async fn push_docker_image(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         println!("Pushing Docker image...");
 
         let output = Command::new("docker")
@@ -116,10 +107,7 @@ impl DeploymentScripts {
         Ok(())
     }
 
-    async fn deploy_to_kubernetes(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    async fn deploy_to_kubernetes(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         println!("Deploying to Kubernetes...");
 
         // Generate Kubernetes manifests
@@ -232,10 +220,7 @@ spec:
         Ok(manifests)
     }
 
-    async fn run_health_checks(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    async fn run_health_checks(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         println!("Running health checks...");
 
         // Wait for deployment to be ready
@@ -259,10 +244,7 @@ spec:
         Ok(())
     }
 
-    async fn test_api_endpoint(
-        &self,
-        config: &DeploymentConfig,
-    ) -> anyhow::Result<()> {
+    async fn test_api_endpoint(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         // Get service URL
         let output = Command::new("kubectl")
             .args([
@@ -291,11 +273,7 @@ spec:
         Ok(())
     }
 
-    pub async fn rollback(
-        &self,
-        environment: &str,
-        version: &str,
-    ) -> anyhow::Result<()> {
+    pub async fn rollback(&self, environment: &str, version: &str) -> anyhow::Result<()> {
         println!("Rolling back {environment} to version {version}");
 
         let output = Command::new("kubectl")
@@ -315,11 +293,7 @@ spec:
         Ok(())
     }
 
-    pub async fn scale(
-        &self,
-        environment: &str,
-        replicas: u32,
-    ) -> anyhow::Result<()> {
+    pub async fn scale(&self, environment: &str, replicas: u32) -> anyhow::Result<()> {
         println!("Scaling {environment} to {replicas} replicas");
 
         let output = Command::new("kubectl")
@@ -423,10 +397,7 @@ impl UtilityScripts {
         Ok(())
     }
 
-    pub async fn restore_database(
-        &self,
-        backup_file: &str,
-    ) -> anyhow::Result<()> {
+    pub async fn restore_database(&self, backup_file: &str) -> anyhow::Result<()> {
         println!("Restoring database from {backup_file}");
 
         if !Path::new(backup_file).exists() {

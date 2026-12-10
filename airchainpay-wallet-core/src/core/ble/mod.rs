@@ -3,12 +3,12 @@
 //! This module contains BLE communication for payment processing.
 
 use crate::shared::error::WalletError;
-use anyhow::Result;
 use crate::shared::types::BLEDeviceInfo;
 use crate::shared::types::BLEPaymentData;
 use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::KeyInit;
 use aes_gcm::{aead::Aead, Aes256Gcm};
+use anyhow::Result;
 use futures_lite::stream::StreamExt;
 use rand_core::OsRng;
 use rand_core::RngCore;
@@ -136,11 +136,7 @@ impl BLESecurityManager {
         Ok(result)
     }
 
-    pub async fn decrypt_payment_data(
-        &self,
-        data: &[u8],
-        key: &[u8],
-    ) -> Result<BLEPaymentData> {
+    pub async fn decrypt_payment_data(&self, data: &[u8], key: &[u8]) -> Result<BLEPaymentData> {
         if data.len() < 12 {
             return Err(WalletError::crypto("Encrypted data too short".to_string()));
         }

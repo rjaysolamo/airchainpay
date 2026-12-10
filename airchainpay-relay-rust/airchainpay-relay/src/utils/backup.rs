@@ -339,10 +339,7 @@ impl BackupManager {
         Ok(())
     }
 
-    async fn calculate_checksum(
-        &self,
-        file_path: &Path,
-    ) -> anyhow::Result<String> {
+    async fn calculate_checksum(&self, file_path: &Path) -> anyhow::Result<String> {
         let mut file = fs::File::open(file_path)?;
         let mut buffer = Vec::new();
         file.read_to_end(&mut buffer)?;
@@ -460,10 +457,7 @@ impl BackupManager {
         restored_files
     }
 
-    pub async fn verify_backup_integrity(
-        &self,
-        backup_id: &str,
-    ) -> anyhow::Result<bool> {
+    pub async fn verify_backup_integrity(&self, backup_id: &str) -> anyhow::Result<bool> {
         let backups = self.backups.read().await;
 
         if let Some(metadata) = backups.get(backup_id) {
@@ -614,20 +608,14 @@ impl BackupManager {
     }
 
     #[allow(dead_code)]
-    pub async fn encrypt_backup(
-        &self,
-        backup_path: &Path,
-    ) -> anyhow::Result<()> {
+    pub async fn encrypt_backup(&self, backup_path: &Path) -> anyhow::Result<()> {
         // Implementation for encrypting backup files
         println!("Encrypting backup: {backup_path:?}");
         Ok(())
     }
 
     #[allow(dead_code)]
-    pub async fn decrypt_backup(
-        &self,
-        backup_path: &Path,
-    ) -> anyhow::Result<PathBuf> {
+    pub async fn decrypt_backup(&self, backup_path: &Path) -> anyhow::Result<PathBuf> {
         // Implementation for decrypting backup files
         println!("Decrypting backup: {backup_path:?}");
         Ok(backup_path.to_path_buf())
