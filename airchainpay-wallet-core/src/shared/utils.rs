@@ -3,6 +3,7 @@
 //! This module contains common utility functions used throughout the wallet core.
 
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use bip39::Mnemonic;
 use rand_core::OsRng;
 use rand_core::RngCore;
@@ -22,7 +23,7 @@ pub fn current_timestamp() -> u64 {
 }
 
 /// Validate Ethereum address format
-pub fn validate_ethereum_address(address: &str) -> Result<(), WalletError> {
+pub fn validate_ethereum_address(address: &str) -> Result<()> {
     if !address.starts_with("0x") {
         return Err(WalletError::validation("Address must start with 0x"));
     }
@@ -44,7 +45,7 @@ pub fn validate_ethereum_address(address: &str) -> Result<(), WalletError> {
 }
 
 /// Validate private key format
-pub fn validate_private_key(private_key: &str) -> Result<(), WalletError> {
+pub fn validate_private_key(private_key: &str) -> Result<()> {
     if !private_key.starts_with("0x") {
         return Err(WalletError::validation("Private key must start with 0x"));
     }
@@ -66,7 +67,7 @@ pub fn validate_private_key(private_key: &str) -> Result<(), WalletError> {
 }
 
 /// Validate seed phrase
-pub fn validate_seed_phrase(seed_phrase: &str) -> Result<(), WalletError> {
+pub fn validate_seed_phrase(seed_phrase: &str) -> Result<()> {
     match Mnemonic::parse_in_normalized(bip39::Language::English, seed_phrase) {
         Ok(_) => Ok(()),
         Err(e) => Err(WalletError::validation(format!(
@@ -77,7 +78,7 @@ pub fn validate_seed_phrase(seed_phrase: &str) -> Result<(), WalletError> {
 }
 
 /// Validate password strength
-pub fn validate_password(password: &str) -> Result<(), WalletError> {
+pub fn validate_password(password: &str) -> Result<()> {
     if password.len() < 8 {
         return Err(WalletError::validation(
             "Password must be at least 8 characters long",
@@ -94,7 +95,7 @@ pub fn validate_password(password: &str) -> Result<(), WalletError> {
 }
 
 /// Convert hex string to bytes
-pub fn hex_to_bytes(hex: &str) -> Result<Vec<u8>, WalletError> {
+pub fn hex_to_bytes(hex: &str) -> Result<Vec<u8>> {
     let hex = hex.trim_start_matches("0x");
     hex::decode(hex).map_err(|e| WalletError::validation(format!("Invalid hex string: {}", e)))
 }
@@ -124,7 +125,7 @@ pub fn validate_checksum(data: &[u8], checksum: &str) -> bool {
 }
 
 /// Format amount with decimals
-pub fn format_amount(amount: &str, decimals: u8) -> Result<String, WalletError> {
+pub fn format_amount(amount: &str, decimals: u8) -> Result<String> {
     if amount.is_empty() {
         return Err(WalletError::validation("Amount cannot be empty"));
     }
@@ -155,7 +156,7 @@ pub fn format_amount(amount: &str, decimals: u8) -> Result<String, WalletError> 
 }
 
 /// Parse amount from formatted string
-pub fn parse_amount(amount: &str, decimals: u8) -> Result<String, WalletError> {
+pub fn parse_amount(amount: &str, decimals: u8) -> Result<String> {
     if amount.is_empty() {
         return Err(WalletError::validation("Amount cannot be empty"));
     }
@@ -219,7 +220,7 @@ pub fn generate_random_bytes(length: usize) -> Vec<u8> {
 }
 
 /// Generate secure random bytes
-pub fn generate_secure_random_bytes(length: usize) -> Result<Vec<u8>, WalletError> {
+pub fn generate_secure_random_bytes(length: usize) -> Result<Vec<u8>> {
     let mut bytes = vec![0u8; length];
     let mut rng = OsRng;
     rng.fill_bytes(&mut bytes);
