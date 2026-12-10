@@ -177,12 +177,6 @@ mod tests {
     use crate::shared::types::Network;
 
     #[test]
-    fn test_ble_module_imports() {
-        // Test that BLE module can be imported
-        assert!(true);
-    }
-
-    #[test]
     fn test_ble_payment_creation() {
         let payment = BLEPaymentData {
             amount: "1000000000000000000".to_string(),
