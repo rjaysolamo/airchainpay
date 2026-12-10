@@ -142,41 +142,6 @@ pub async fn init_wallet_core() -> Result<WalletCore, WalletError> {
     })
 }
 
-pub async fn demo_wallet_creation_and_signing() -> Result<(), WalletError> {
-    use crate::core::wallet::WalletManager;
-    use crate::shared::types::Network;
-
-    let wallet_manager = WalletManager::new();
-    // For demonstration, use a fixed wallet ID and name
-    let wallet_id = "demo_wallet_id";
-    let wallet_name = "Professional Wallet";
-    let network = Network::CoreTestnet;
-
-    // Attempt to create a wallet
-    match wallet_manager.create_wallet(wallet_id, wallet_name, network).await {
-        Ok(wallet) => {
-            println!("✅ Wallet was created successfully! Wallet ID: {}", wallet.id);
-            // Attempt to sign a message
-            let message = "Requesting transaction signature for AirChainPay platform integration.";
-            match wallet_manager.sign_message(&wallet.id, message).await {
-                Ok(signature) => {
-                    println!(
-                        "📝 Transaction signed successfully.\nMessage: \"{}\"\nSignature: {}",
-                        message, signature
-                    );
-                }
-                Err(e) => {
-                    println!("❌ Failed to sign transaction: {}", e);
-                }
-            }
-        }
-        Err(e) => {
-            println!("❌ Failed to create wallet: {}", e);
-        }
-    }
-    Ok(())
-}
-
 /// Main wallet core struct that provides access to all functionality
 pub struct WalletCore {
     pub wallet_manager: WalletManager,
