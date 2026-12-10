@@ -90,7 +90,7 @@ impl WalletPasswordHasher {
             self.config.iterations,
             &mut key,
         )
-        .map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
+        .map_err(|e| WalletError::crypto(format!("PBKDF2 error: {:?}", e)))?;
         let hash = format!(
             "$pbkdf2-sha256${}${}${}",
             self.config.iterations,
@@ -106,19 +106,19 @@ impl WalletPasswordHasher {
         // PHC format: $pbkdf2-sha256$<iterations>$<base64(salt)>$<base64(hash)>
         let parts: Vec<&str> = hash.split('$').collect();
         if parts.len() != 5 || parts[1] != "pbkdf2-sha256" {
-            return Err(WalletError::Crypto(
+            return Err(WalletError::crypto(
                 "Invalid PBKDF2 PHC hash format".to_string(),
             ));
         }
         let iterations: u32 = parts[2]
             .parse()
-            .map_err(|_| WalletError::Crypto("Invalid iterations in hash".to_string()))?;
+            .map_err(|_| WalletError::crypto("Invalid iterations in hash".to_string()))?;
         let salt = base64::engine::general_purpose::STANDARD
             .decode(parts[3])
-            .map_err(|_| WalletError::Crypto("Invalid salt encoding".to_string()))?;
+            .map_err(|_| WalletError::crypto("Invalid salt encoding".to_string()))?;
         let stored_key = base64::engine::general_purpose::STANDARD
             .decode(parts[4])
-            .map_err(|_| WalletError::Crypto("Invalid key encoding".to_string()))?;
+            .map_err(|_| WalletError::crypto("Invalid key encoding".to_string()))?;
         let mut computed_key = vec![0u8; stored_key.len()];
         pbkdf2::<hmac::Hmac<sha2::Sha256>>(
             password.as_bytes(),
@@ -126,7 +126,7 @@ impl WalletPasswordHasher {
             iterations,
             &mut computed_key,
         )
-        .map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
+        .map_err(|e| WalletError::crypto(format!("PBKDF2 error: {:?}", e)))?;
         let result = computed_key == stored_key;
         computed_key.zeroize();
         Ok(result)
