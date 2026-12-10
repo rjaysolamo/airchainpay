@@ -4,6 +4,7 @@
 //! for cryptographic operations in the wallet core.
 
 use super::SecurePrivateKey;
+use anyhow::Result;
 use crate::infrastructure::platform::PlatformStorage;
 use crate::shared::error::WalletError;
 use bip32::{DerivationPath, XPrv};
@@ -26,13 +27,13 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Initialize the key manager
-    pub fn init(&self) -> Result<(), WalletError> {
+    pub fn init(&self) -> Result<()> {
         log::info!("Initializing key manager");
         Ok(())
     }
 
     /// Generate a new private key and persist it securely
-    pub fn generate_private_key(&self, key_id: &str) -> Result<SecurePrivateKey, WalletError> {
+    pub fn generate_private_key(&self, key_id: &str) -> Result<SecurePrivateKey> {
         SecurePrivateKey::generate(key_id.to_string(), self.storage)
     }
 
@@ -41,12 +42,12 @@ impl<'a> KeyManager<'a> {
         &self,
         key_id: &str,
         key_bytes: &[u8],
-    ) -> Result<SecurePrivateKey, WalletError> {
+    ) -> Result<SecurePrivateKey> {
         SecurePrivateKey::from_bytes(key_id.to_string(), key_bytes, self.storage)
     }
 
     /// Get a private key reference (does not load the key into memory)
-    pub fn get_private_key(&self, key_id: &str) -> Result<SecurePrivateKey, WalletError> {
+    pub fn get_private_key(&self, key_id: &str) -> Result<SecurePrivateKey> {
         // Verify the key exists in storage
         if !self.storage.exists(key_id)? {
             return Err(WalletError::crypto(
@@ -57,7 +58,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Generate a public key from a private key without loading the private key into memory
-    pub fn get_public_key(&self, private_key: &SecurePrivateKey) -> Result<String, WalletError> {
+    pub fn get_public_key(&self, private_key: &SecurePrivateKey) -> Result<String> {
         private_key.with_key(self.storage, |key_bytes| {
             let secret_key = SecretKey::from_byte_array(
                 key_bytes
@@ -74,7 +75,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Generate an Ethereum address from a public key
-    pub fn get_address(&self, public_key: &str) -> Result<String, WalletError> {
+    pub fn get_address(&self, public_key: &str) -> Result<String> {
         let public_key_bytes = hex::decode(public_key)
             .map_err(|_| WalletError::validation("Invalid hex format".to_string()))?;
 
@@ -97,7 +98,7 @@ impl<'a> KeyManager<'a> {
         &self,
         private_key: &SecurePrivateKey,
         message: &str,
-    ) -> Result<String, WalletError> {
+    ) -> Result<String> {
         private_key.with_key(self.storage, |key_bytes| {
             let secret_key = SecretKey::from_byte_array(
                 key_bytes
@@ -126,7 +127,7 @@ impl<'a> KeyManager<'a> {
         &self,
         seed_phrase: &str,
         key_id: &str,
-    ) -> Result<SecurePrivateKey, WalletError> {
+    ) -> Result<SecurePrivateKey> {
         use bip39::Mnemonic;
 
         // Parse the mnemonic
@@ -160,7 +161,7 @@ impl<'a> KeyManager<'a> {
     pub fn validate_private_key(
         &self,
         private_key: &SecurePrivateKey,
-    ) -> Result<bool, WalletError> {
+    ) -> Result<bool> {
         private_key.with_key(self.storage, |key_bytes| {
             let secret_key = SecretKey::from_byte_array(
                 key_bytes
@@ -172,7 +173,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Validate a public key
-    pub fn validate_public_key(&self, public_key: &str) -> Result<bool, WalletError> {
+    pub fn validate_public_key(&self, public_key: &str) -> Result<bool> {
         let public_key_bytes = hex::decode(public_key)
             .map_err(|_| WalletError::validation("Invalid hex format".to_string()))?;
 
@@ -181,7 +182,7 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Validate an Ethereum address
-    pub fn validate_address(&self, address: &str) -> Result<bool, WalletError> {
+    pub fn validate_address(&self, address: &str) -> Result<bool> {
         if !address.starts_with("0x") {
             return Ok(false);
         }
@@ -211,7 +212,7 @@ impl<'a> KeyManager<'a> {
         &self,
         wallet_id: &str,
         password: &str,
-    ) -> Result<crate::domain::Wallet, WalletError> {
+    ) -> Result<crate::domain::Wallet> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.load_wallet(wallet_id, password).await
@@ -221,7 +222,7 @@ impl<'a> KeyManager<'a> {
         &self,
         wallet: &crate::domain::Wallet,
         password: &str,
-    ) -> Result<crate::shared::types::WalletBackupInfo, WalletError> {
+    ) -> Result<crate::shared::types::WalletBackupInfo> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.backup_wallet(wallet, password).await
@@ -231,7 +232,7 @@ impl<'a> KeyManager<'a> {
         &self,
         backup: &crate::shared::types::WalletBackupInfo,
         password: &str,
-    ) -> Result<crate::domain::Wallet, WalletError> {
+    ) -> Result<crate::domain::Wallet> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.restore_wallet(backup, password).await
@@ -259,7 +260,7 @@ mod tests {
     }
 
     impl PlatformStorage for MockStorage {
-        fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+        fn store(&self, key: &str, data: &[u8]) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -268,7 +269,7 @@ mod tests {
             Ok(())
         }
 
-        fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+        fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
             let storage = self
                 .data
                 .lock()
@@ -279,7 +280,7 @@ mod tests {
                 .ok_or_else(|| WalletError::crypto("Key not found".to_string()))
         }
 
-        fn delete(&self, key: &str) -> Result<(), WalletError> {
+        fn delete(&self, key: &str) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -288,7 +289,7 @@ mod tests {
             Ok(())
         }
 
-        fn exists(&self, key: &str) -> Result<bool, WalletError> {
+        fn exists(&self, key: &str) -> Result<bool> {
             let storage = self
                 .data
                 .lock()
@@ -296,7 +297,7 @@ mod tests {
             Ok(storage.contains_key(key))
         }
 
-        fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+        fn list_keys(&self) -> Result<Vec<String>> {
             let storage = self
                 .data
                 .lock()
