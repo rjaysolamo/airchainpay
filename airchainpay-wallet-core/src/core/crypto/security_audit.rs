@@ -330,7 +330,7 @@ impl SecurityAuditor {
             for warning in &audit_result.warnings {
                 report.push_str(&format!("  ⚠️  {}\n", warning));
             }
-            report.push_str("\n");
+            report.push('\n');
         }
 
         if !audit_result.recommendations.is_empty() {
