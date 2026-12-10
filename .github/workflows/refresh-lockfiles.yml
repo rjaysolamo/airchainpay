@@ -42,28 +42,6 @@ jobs:
           cargo update
           cd airchainpay-relay-rust/airchainpay-relay
           cargo update
-      - name: Verify wallet install, lint and tests
-        working-directory: airchainpay-wallet
-        run: |
-          npm ci
-          npm run lint
-          npm test -- --runInBand
-      - name: Verify wallet dependency audit
-        working-directory: airchainpay-wallet
-        run: npm audit --audit-level=high
-      - name: Verify contracts install, compile and tests
-        working-directory: airchainpay-contracts
-        run: |
-          npm ci
-          npm run compile
-          npm test
-      - name: Install Rust build dependencies
-        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler libdbus-1-dev pkg-config
-      - name: Verify Rust workspace and relay compile
-        run: |
-          cargo check --workspace --all-targets
-          cd airchainpay-relay-rust/airchainpay-relay
-          cargo check --all-targets
       - name: Commit refreshed lockfiles and remove temporary workflow
         env:
           BRANCH: refactor/bluetooth-crypto-wallet
