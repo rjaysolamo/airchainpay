@@ -14,18 +14,25 @@ This repository contains the core smart contracts for the AirChainPay offline cr
 - `scripts/` — Deployment and utility scripts
 
 ## Getting Started
-1. Install dependencies:
+
+Requirements: Node.js 22 or newer and npm.
+
+1. Install the exact locked dependency versions:
    ```bash
-   npm install
+   npm ci
    ```
 2. Compile contracts:
    ```bash
-   npx hardhat compile
+   npm run compile
    ```
-3. Run tests:
+3. Run the test suite:
    ```bash
-   npx hardhat test
+   npm test
    ```
+
+The project uses Hardhat 3 with the Ethers + Mocha toolbox. Keep
+`package-lock.json` committed so local development and CI use the same
+dependency graph.
 
 ## Environment Configuration
 Create a `.env` file in this directory with the following structure:
