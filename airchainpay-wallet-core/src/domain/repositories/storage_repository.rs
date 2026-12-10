@@ -27,7 +27,7 @@ impl StorageRepository for FileStorage {
     async fn store(&self, key: &str, data: &[u8]) -> Result<()> {
         FileStorage::store(self, key, data).await
     }
-    async fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+    async fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
         FileStorage::retrieve(self, key).await
     }
     async fn delete(&self, key: &str) -> Result<()> {
