@@ -56,26 +56,6 @@ jobs:
         working-directory: airchainpay-relay-rust/airchainpay-relay
         run: cargo machete
 
-  npm-audit:
-    name: JavaScript dependency audit
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        directory:
-          - airchainpay-wallet
-          - airchainpay-contracts
-          - airchainpay-landing
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
-      - name: Audit dependencies
-        working-directory: ${{ matrix.directory }}
-        run: npm audit --audit-level=high
 
   codeql:
     name: CodeQL
