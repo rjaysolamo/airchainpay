@@ -115,7 +115,8 @@ impl<'a> SecureStorage<'a> {
         }
 
         let (nonce, ciphertext) = encrypted_data.split_at(12);
-        let salt_str = argon2::password_hash::SaltString::encode_b64(&salt)?;
+        let salt_str = argon2::password_hash::SaltString::encode_b64(&salt)
+            .map_err(|error| WalletError::crypto(error.to_string()))?;
         let argon2 = Argon2::default();
         let password_hash = argon2
             .hash_password(password.as_bytes(), &salt_str)
@@ -160,7 +161,8 @@ impl<'a> SecureStorage<'a> {
         let mut salt = [0u8; 32];
         let mut rng = OsRng;
         rng.fill_bytes(&mut salt);
-        let salt_str = argon2::password_hash::SaltString::encode_b64(&salt)?;
+        let salt_str = argon2::password_hash::SaltString::encode_b64(&salt)
+            .map_err(|error| WalletError::crypto(error.to_string()))?;
         let argon2 = Argon2::default();
         let password_hash = argon2
             .hash_password(password.as_bytes(), &salt_str)
