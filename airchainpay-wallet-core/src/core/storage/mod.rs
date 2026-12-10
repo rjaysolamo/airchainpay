@@ -273,7 +273,9 @@ impl StorageManager {
 }
 
 impl Default for StorageManager {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Initialize storage

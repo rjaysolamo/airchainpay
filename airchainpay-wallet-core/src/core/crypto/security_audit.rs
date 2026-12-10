@@ -49,7 +49,9 @@ impl SecurityAuditResult {
 }
 
 impl Default for SecurityAuditResult {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Security auditor for wallet core operations
