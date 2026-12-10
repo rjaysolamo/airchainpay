@@ -81,7 +81,7 @@ pub struct SendTxRequest {
     pub signed_tx: String,
     pub rpc_url: String,
     pub chain_id: u64,
- 
+
 }
 
 // Add this helper function before process_transaction
@@ -95,9 +95,9 @@ async fn handle_transaction_submission(
 ) -> impl Responder {
     // Basic raw tx hex sanity check (do not treat as a tx hash)
     let signed_tx_str = req.signed_tx.as_str();
-    if !(signed_tx_str.starts_with("0x") 
-        && signed_tx_str.len() > 2 
-        && signed_tx_str.len() % 2 == 0 
+    if !(signed_tx_str.starts_with("0x")
+        && signed_tx_str.len() > 2
+        && signed_tx_str.len() % 2 == 0
         && hex::decode(signed_tx_str.trim_start_matches("0x")).is_ok())
     {
         return ErrorResponseBuilder::bad_request("Invalid raw transaction: must be 0x-prefixed, even-length, valid hex");
@@ -109,15 +109,15 @@ async fn handle_transaction_submission(
         Ok(status) => status.get("overall_status").map(|s| s == "healthy").unwrap_or(false),
         Err(_) => false,
     };
-    
+
     if !is_healthy {
         return ErrorResponseBuilder::service_unavailable("Blockchain network is currently unavailable. Please check your internet connection and try again.");
     }
-    
+
     // Create transaction validator
     let config = config_manager.get_ref().get_config().await;
     let validator = crate::validators::transaction_validator::TransactionValidator::new(std::sync::Arc::new(config));
-    
+
     // Comprehensive transaction validation using TransactionValidator
     match validator.validate_transaction(&req.signed_tx).await {
         Ok(validation_result) => {
@@ -130,7 +130,7 @@ async fn handle_transaction_submission(
                 context.insert("chain_id".to_string(), req.chain_id.to_string());
                 context
             };
-            
+
             // Record validation errors using enhanced error handling
             let _ = error_handler.record_error(crate::utils::error_handler::ErrorRecord {
                     id: uuid::Uuid::new_v4().to_string(),
@@ -152,10 +152,10 @@ async fn handle_transaction_submission(
                     ip_address: None,
                     component: "transaction_validator".to_string(),
                 }).await;
-                
+
                 return ErrorResponseBuilder::bad_request(&format!("Transaction validation failed: {}", validation_result.errors.join(", ")));
             }
-            
+
             // Log warnings if any
             if !validation_result.warnings.is_empty() {
                 println!("Transaction validation warnings: {}", validation_result.warnings.join(", "));
@@ -170,7 +170,7 @@ async fn handle_transaction_submission(
                 context.insert("chain_id".to_string(), req.chain_id.to_string());
                 context
             };
-            
+
             // Record validation error using enhanced error handling
             let _ = error_handler.record_error(crate::utils::error_handler::ErrorRecord {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -192,27 +192,27 @@ async fn handle_transaction_submission(
                 ip_address: None,
                 component: "transaction_validator".to_string(),
             }).await;
-            
+
             return ErrorResponseBuilder::internal_server_error(&format!("Transaction validation error: {}", e));
         }
     }
-    
+
     // Create transaction record
     let transaction = Transaction::new(
         req.signed_tx.clone(),
         req.chain_id,
     );
-    
+
     // Save to storage with proper error handling
     match storage.save_transaction(transaction.clone()) {
         Ok(_) => {
             // Update metrics
             let _ = storage.update_metrics("transactions_received", 1);
-            
+
             // Create QueuedTransaction and enqueue for processing
             let mut metadata = std::collections::HashMap::new();
             metadata.insert("signedTx".to_string(), serde_json::Value::String(req.signed_tx.clone()));
-            
+
             let queued_tx = QueuedTransaction {
                 transaction: serde_json::json!({
                     "id": transaction.id,
@@ -228,7 +228,7 @@ async fn handle_transaction_submission(
                 chain_id: req.chain_id,
                 metadata,
             };
-            
+
             // Enqueue transaction for blockchain processing
             match processor.enqueue_transaction(queued_tx).await {
                 Ok(_) => {
@@ -270,7 +270,7 @@ async fn handle_transaction_submission(
                         component: "transaction_queue".to_string(),
                     };
                     let _ = error_handler.record_error(error_record).await;
-                    
+
                     // Update transaction status to queue_failed with error details
                     if let Err(update_err) = storage.update_transaction_status_with_error(&transaction.id, "queue_failed", None, Some(format!("Queue enqueue failed: {}", e))) {
                         let error_record = crate::utils::error_handler::ErrorRecord {
@@ -295,7 +295,7 @@ async fn handle_transaction_submission(
                         };
                         let _ = error_handler.record_error(error_record).await;
                     }
-                    
+
                     // Return service unavailable response
                     HttpResponse::ServiceUnavailable().json(serde_json::json!({
                         "error": "queue_full",
@@ -316,7 +316,7 @@ async fn handle_transaction_submission(
                 context.insert("operation".to_string(), "save_transaction".to_string());
                 context
             };
-            
+
             // Record storage error using enhanced error handling
             let _ = error_handler.record_error(crate::utils::error_handler::ErrorRecord {
                 id: uuid::Uuid::new_v4().to_string(),
@@ -338,7 +338,7 @@ async fn handle_transaction_submission(
                 ip_address: None,
                 component: "storage".to_string(),
             }).await;
-            
+
             ErrorResponseBuilder::internal_server_error("Failed to save transaction")
         }
     }
@@ -365,9 +365,9 @@ async fn simple_send_tx(
 ) -> impl Responder {
     // Minimal raw tx hex validation before immediate broadcast
     let signed_tx_str = req.signed_tx.as_str();
-    if !(signed_tx_str.starts_with("0x") 
-        && signed_tx_str.len() > 2 
-        && signed_tx_str.len() % 2 == 0 
+    if !(signed_tx_str.starts_with("0x")
+        && signed_tx_str.len() > 2
+        && signed_tx_str.len() % 2 == 0
         && hex::decode(signed_tx_str.trim_start_matches("0x")).is_ok())
     {
         return HttpResponse::BadRequest().json(serde_json::json!({
@@ -383,13 +383,13 @@ async fn simple_send_tx(
         req.signed_tx.clone(),
         req.chain_id,
     );
-    
+
     // Save to storage
     match storage.save_transaction(transaction.clone()) {
         Ok(_) => {
             // Update metrics
             let _ = storage.update_metrics("transactions_received", 1);
-            
+
             // Try to send the transaction immediately
             match blockchain_manager.send_transaction(&QueuedTransaction {
                 transaction: serde_json::json!({}),
@@ -410,7 +410,7 @@ async fn simple_send_tx(
                     // Update transaction with hash
                     let tx_hash_str = format!("{:?}", tx_hash);
                     let _ = storage.update_transaction_status_with_error(&transaction.id, "completed", Some(tx_hash_str.clone()), None);
-                    
+
                     HttpResponse::Ok().json(serde_json::json!({
                         "success": true,
                         "message": "Transaction sent successfully",
@@ -426,7 +426,7 @@ async fn simple_send_tx(
                 Err(e) => {
                     // Update transaction as failed
                     let _ = storage.update_transaction_status_with_error(&transaction.id, "failed", None, Some(format!("Blockchain error: {}", e)));
-                    
+
                     HttpResponse::InternalServerError().json(serde_json::json!({
                         "success": false,
                         "message": "Transaction failed to send",
@@ -473,7 +473,7 @@ async fn get_contract_payments(
         .and_then(|addr| addr.parse::<Address>().ok());
     let to_address = query.to_address.as_ref()
         .and_then(|addr| addr.parse::<Address>().ok());
-    
+
     match blockchain_manager.get_contract_events(
         chain_id,
         query.from_block,
@@ -489,7 +489,7 @@ async fn get_contract_payments(
                 .skip(offset)
                 .take(limit)
                 .collect();
-            
+
             let payments: Vec<PaymentResponse> = paginated_events.into_iter().map(|event| PaymentResponse {
                 from: format!("{:?}", event.from),
                 to: format!("{:?}", event.to),
@@ -500,7 +500,7 @@ async fn get_contract_payments(
                 is_relayed: event.is_relayed,
                 log_index: event.log_index,
             }).collect();
-            
+
             HttpResponse::Ok().json(serde_json::json!({
                 "payments": payments,
                 "count": payments.len()
@@ -574,9 +574,9 @@ async fn validate_inputs(
     req: web::Json<ValidationRequest>,
 ) -> impl Responder {
     use crate::infrastructure::blockchain::ethereum;
-    
+
     let mut results = serde_json::Map::new();
-    
+
     // Validate address if provided
     if let Some(address) = &req.address {
         let is_valid = ethereum::validate_ethereum_address(address);
@@ -585,7 +585,7 @@ async fn validate_inputs(
             "value": address
         }));
     }
-    
+
     // Validate transaction hash if provided
     if let Some(hash) = &req.transaction_hash {
         let is_valid = ethereum::validate_transaction_hash(hash);
@@ -594,12 +594,12 @@ async fn validate_inputs(
             "value": hash
         }));
     }
-    
+
     // Validate amount if provided
     if let Some(amount) = &req.amount {
         let ether_result = ethereum::parse_ether(amount);
         let wei_result = ethereum::parse_wei(amount);
-        
+
         let is_valid = ether_result.is_ok() || wei_result.is_ok();
         let parsed_value = if ether_result.is_ok() {
             format!("{} ETH", ethereum::format_ether(ether_result.unwrap()))
@@ -608,14 +608,14 @@ async fn validate_inputs(
         } else {
             "Invalid".to_string()
         };
-        
+
         results.insert("amount".to_string(), serde_json::json!({
             "valid": is_valid,
             "value": amount,
             "parsed": parsed_value
         }));
     }
-    
+
     // Validate chain ID if provided
     if let Some(chain_id) = req.chain_id {
         let is_valid = chain_id > 0 && chain_id <= 999999;
@@ -624,7 +624,7 @@ async fn validate_inputs(
             "value": chain_id
         }));
     }
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "validation_results": results,
         "timestamp": chrono::Utc::now().to_rfc3339(),
@@ -645,7 +645,7 @@ async fn get_transactions(
     let limit = query.get("limit")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(100);
-    
+
     let transactions = storage.get_transactions(limit);
     HttpResponse::Ok().json(transactions)
 }
@@ -657,7 +657,7 @@ async fn get_metrics(
 ) -> impl Responder {
     let metrics = monitoring_manager.get_metrics().await;
     let system_metrics = monitoring_manager.get_system_metrics().await;
-    
+
     let prometheus_metrics = format!(
         "# HELP airchainpay_transactions_received_total Total number of transactions received
 # TYPE airchainpay_transactions_received_total counter
@@ -952,7 +952,7 @@ async fn list_backups(
     };
 
     let backups = backup_manager.list_backups(filter).await;
-    
+
     HttpResponse::Ok().json(ListBackupsResponse {
         success: true,
         backups: backups.into_iter().map(|b| BackupInfo {
@@ -974,7 +974,7 @@ async fn get_backup_info(
     path: Path<String>,
 ) -> impl Responder {
     let backup_id = path.into_inner();
-    
+
     match backup_manager.get_backup_metadata(&backup_id).await {
         Ok(Some(metadata)) => {
             HttpResponse::Ok().json(GetBackupResponse {
@@ -1028,7 +1028,7 @@ async fn delete_backup(
     path: Path<String>,
 ) -> impl Responder {
     let backup_id = path.into_inner();
-    
+
     match backup_manager.delete_backup(&backup_id).await {
         Ok(_) => {
             HttpResponse::Ok().json(DeleteBackupResponse {
@@ -1054,7 +1054,7 @@ async fn verify_backup(
     path: Path<String>,
 ) -> impl Responder {
     let backup_id = path.into_inner();
-    
+
     match backup_manager.verify_backup_integrity(&backup_id).await {
         Ok(is_valid) => {
             HttpResponse::Ok().json(VerifyBackupResponse {
@@ -1085,7 +1085,7 @@ async fn get_backup_stats(
     backup_manager: Data<Arc<BackupManager>>,
 ) -> impl Responder {
     let stats = backup_manager.get_backup_stats().await;
-    
+
     HttpResponse::Ok().json(BackupStatsResponse {
         success: true,
         stats: BackupStatsInfo {
@@ -1127,7 +1127,7 @@ async fn get_audit_events(
     audit_logger: Data<Arc<AuditLogger>>,
     query: Query<AuditEventsQuery>,
 ) -> impl Responder {
-    let filter = if query.event_type.is_some() || query.user_id.is_some() || query.device_id.is_some() || 
+    let filter = if query.event_type.is_some() || query.user_id.is_some() || query.device_id.is_some() ||
                    query.ip_address.is_some() || query.success.is_some() || query.severity.is_some() ||
                    query.start_time.is_some() || query.end_time.is_some() || query.resource.is_some() ||
                    query.action.is_some() {
@@ -1185,7 +1185,7 @@ async fn get_audit_events(
     };
 
     let events = audit_logger.get_events(filter).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1212,7 +1212,7 @@ async fn get_security_events(
     query: Query<AuditLimitQuery>,
 ) -> impl Responder {
     let events = audit_logger.get_security_events(query.limit).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1239,7 +1239,7 @@ async fn get_failed_events(
     query: Query<AuditLimitQuery>,
 ) -> impl Responder {
     let events = audit_logger.get_failed_events(query.limit).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1266,7 +1266,7 @@ async fn get_critical_events(
     query: Query<AuditLimitQuery>,
 ) -> impl Responder {
     let events = audit_logger.get_critical_events(query.limit).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1295,7 +1295,7 @@ async fn get_events_by_user(
 ) -> impl Responder {
     let user_id = path.into_inner();
     let events = audit_logger.get_events_by_user(&user_id, query.limit).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1324,7 +1324,7 @@ async fn get_events_by_device(
 ) -> impl Responder {
     let device_id = path.into_inner();
     let events = audit_logger.get_events_by_device(&device_id, query.limit).await;
-    
+
     HttpResponse::Ok().json(GetAuditEventsResponse {
         success: true,
         events: events.into_iter().map(|e| AuditEventInfo {
@@ -1350,7 +1350,7 @@ async fn get_audit_stats(
     audit_logger: Data<Arc<AuditLogger>>,
 ) -> impl Responder {
     let stats = audit_logger.get_audit_stats().await;
-    
+
     HttpResponse::Ok().json(GetAuditStatsResponse {
         success: true,
         stats: AuditStatsInfo {
@@ -1375,7 +1375,7 @@ async fn export_audit_events(
     _req: Json<ExportAuditEventsRequest>,
 ) -> impl Responder {
     let file_path = format!("audit_export_{}.json", chrono::Utc::now().format("%Y%m%d_%H%M%S"));
-    
+
     match audit_logger.export_events(&file_path).await {
         Ok(_) => {
             HttpResponse::Ok().json(ExportAuditEventsResponse {
@@ -1400,7 +1400,7 @@ async fn clear_audit_events(
     audit_logger: Data<Arc<AuditLogger>>,
 ) -> impl Responder {
     audit_logger.clear_events().await;
-    
+
     HttpResponse::Ok().json(ClearAuditEventsResponse {
         success: true,
         message: "Audit events cleared successfully".to_string(),
@@ -1593,7 +1593,7 @@ async fn get_error_statistics(
     error_handler: Data<Arc<EnhancedErrorHandler>>,
 ) -> impl Responder {
     let stats = error_handler.get_error_statistics().await;
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "stats": {
@@ -1615,7 +1615,7 @@ async fn reset_error_statistics(
     error_handler: Data<Arc<EnhancedErrorHandler>>,
 ) -> impl Responder {
     error_handler.reset_error_statistics().await;
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "message": "Error statistics reset successfully",
@@ -1630,7 +1630,7 @@ async fn get_circuit_breaker_status(
 ) -> impl Responder {
     let operation = path.into_inner();
     let status = error_handler.get_circuit_breaker_status(&operation).await;
-    
+
     match status {
         true => HttpResponse::Ok().json(serde_json::json!({
             "operation": operation,
@@ -1654,7 +1654,7 @@ async fn reset_circuit_breaker(
 ) -> impl Responder {
     let operation = path.into_inner();
     error_handler.reset_circuit_breaker(&operation).await;
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "message": format!("Circuit breaker reset for operation: {}", operation),
@@ -1674,7 +1674,7 @@ async fn test_error_handling(
             BlockchainError::NetworkError("Test network error".to_string())
         ))
     }).await;
-    
+
     match result {
         Ok(_) => HttpResponse::Ok().json(serde_json::json!({
             "success": true,
@@ -1703,7 +1703,7 @@ async fn get_error_summary(
     error_handler: Data<Arc<EnhancedErrorHandler>>,
 ) -> impl Responder {
     let stats = error_handler.get_error_statistics().await;
-    
+
     let mut summary = serde_json::json!({
         "total_errors": stats.total_errors,
         "retryable_errors": stats.retryable_errors,
@@ -1713,12 +1713,12 @@ async fn get_error_summary(
         "recovery_successes": stats.recovery_successes,
         "timestamp": chrono::Utc::now().to_rfc3339(),
     });
-    
+
     if req.include_details.unwrap_or(false) {
         summary["error_by_type"] = serde_json::json!(stats.error_by_type);
         summary["last_error_time"] = serde_json::json!(stats.last_error_time.map(|t| chrono::Utc::now().signed_duration_since(t).num_seconds()));
     }
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "summary": summary,
@@ -1757,7 +1757,7 @@ async fn get_configuration(
                 "supported_chains_count": config.supported_chains.len(),
                 "last_modified": config.last_modified,
             });
-            
+
             HttpResponse::Ok().json(serde_json::json!({
                 "success": true,
                 "config": safe_config,
@@ -1845,7 +1845,7 @@ async fn import_configuration(
             }));
         }
     };
-    
+
     match config_manager.import_config(&config_json).await {
         Ok(_) => HttpResponse::Ok().json(serde_json::json!({
             "success": true,
@@ -1915,7 +1915,7 @@ async fn update_configuration_field(
 ) -> impl Responder {
     let current_config = config_manager.get_config().await;
     let mut new_config = current_config;
-    
+
     // Update the specific field
     match req.field.as_str() {
         "log_level" => {
@@ -1961,7 +1961,7 @@ async fn update_configuration_field(
             }));
         }
     }
-    
+
     match config_manager.update_config(new_config).await {
         Ok(_) => HttpResponse::Ok().json(serde_json::json!({
             "success": true,
@@ -1982,7 +1982,7 @@ async fn save_configuration_to_file(
 ) -> impl Responder {
     let config = config_manager.get_config().await;
     let file_path = env::var("CONFIG_FILE").unwrap_or_else(|_| "config.json".to_string());
-    
+
     match config.save_to_file(&file_path) {
         Ok(_) => HttpResponse::Ok().json(serde_json::json!({
             "success": true,
@@ -2006,7 +2006,7 @@ async fn detailed_health(
     config_manager: Data<Arc<DynamicConfigManager>>,
 ) -> impl Responder {
     let start_time = std::time::Instant::now();
-    
+
     // Get all component statuses
     let system_metrics = monitoring_manager.get_system_metrics().await;
     let alerts = monitoring_manager.get_alerts(50).await;
@@ -2014,19 +2014,19 @@ async fn detailed_health(
     let blockchain_status = blockchain_manager.get_network_status().await.unwrap_or_else(|_| HashMap::new());
     let blockchain_healthy = blockchain_status.get("is_healthy").and_then(|v| v.parse::<bool>().ok()).unwrap_or(false);
     let config_status = config_manager.get_status().await;
-    
+
     // Calculate response time
     let response_time = start_time.elapsed().as_millis() as f64;
-    
+
     // Determine overall health with detailed breakdown
     let critical_alerts = alerts.iter()
         .filter(|a| !a.resolved && matches!(a.severity, AlertSeverity::Critical))
         .count();
-    
+
     let warning_alerts = alerts.iter()
         .filter(|a| !a.resolved && matches!(a.severity, AlertSeverity::Warning))
         .count();
-    
+
     let overall_status = if critical_alerts > 0 {
         "critical"
     } else if !db_health.is_healthy || !blockchain_healthy {
@@ -2036,13 +2036,13 @@ async fn detailed_health(
     } else {
         "healthy"
     };
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "status": overall_status,
         "timestamp": chrono::Utc::now().to_rfc3339(),
         "response_time_ms": response_time,
         "version": env!("CARGO_PKG_VERSION"),
-        
+
         "components": {
             "system": {
                 "status": "healthy",
@@ -2077,7 +2077,7 @@ async fn detailed_health(
                 "validation_errors": config_status.validation_errors,
             },
         },
-        
+
         "alerts": {
             "total": alerts.len(),
             "critical": critical_alerts,
@@ -2095,7 +2095,7 @@ async fn detailed_health(
                 })
             }).collect::<Vec<_>>(),
         },
-        
+
         "performance": {
             "response_time_ms": response_time,
             "memory_usage_bytes": system_metrics.memory_usage_bytes,
@@ -2104,7 +2104,7 @@ async fn detailed_health(
             "network_bytes_in": system_metrics.network_bytes_in,
             "network_bytes_out": system_metrics.network_bytes_out,
         },
-        
+
         "health_score": {
             "overall": if overall_status == "healthy" { 100 } else if overall_status == "warning" { 75 } else if overall_status == "degraded" { 50 } else { 25 },
             "system": 100,
@@ -2124,7 +2124,7 @@ async fn component_health(
     config_manager: Data<Arc<DynamicConfigManager>>,
 ) -> impl Responder {
     let component = path.into_inner();
-    
+
     match component.as_str() {
         "system" => {
             let system_metrics = monitoring_manager.get_system_metrics().await;
@@ -2207,9 +2207,9 @@ async fn health_alerts(
     let limit = query.get("limit")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(50);
-    
+
     let alerts = monitoring_manager.get_alerts(limit).await;
-    
+
     let alert_summary = serde_json::json!({
         "total_alerts": alerts.len(),
         "critical_alerts": alerts.iter().filter(|a| !a.resolved && matches!(a.severity, AlertSeverity::Critical)).count(),
@@ -2228,7 +2228,7 @@ async fn health_alerts(
             })
         }).collect::<Vec<_>>(),
     });
-    
+
     HttpResponse::Ok().json(alert_summary)
 }
 
@@ -2238,7 +2238,7 @@ async fn resolve_alert(
     monitoring_manager: Data<Arc<MonitoringManager>>,
 ) -> impl Responder {
     let alert_id = path.into_inner();
-    
+
     match monitoring_manager.resolve_alert(&alert_id).await {
         Ok(_) => HttpResponse::Ok().json(serde_json::json!({
             "success": true,
@@ -2257,7 +2257,7 @@ async fn health_metrics(
 ) -> impl Responder {
     let metrics = monitoring_manager.get_metrics().await;
     let system_metrics = monitoring_manager.get_system_metrics().await;
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "timestamp": chrono::Utc::now().to_rfc3339(),
         "metrics": {
@@ -2327,7 +2327,7 @@ async fn get_transaction_details(
     storage: Data<Arc<Storage>>,
 ) -> impl Responder {
     let transaction_id = path.into_inner();
-    
+
     let transactions = storage.get_transactions(1000); // Get all transactions
     if let Some(transaction) = transactions.iter().find(|t| t.id == transaction_id) {
         match transaction.status.as_str() {
@@ -2405,7 +2405,7 @@ async fn get_transaction_status(
     storage: Data<Arc<Storage>>,
 ) -> impl Responder {
     let transaction_id = path.into_inner();
-    
+
     let transactions = storage.get_transactions(1000);
     if let Some(transaction) = transactions.iter().find(|t| t.id == transaction_id) {
         let response = serde_json::json!({
@@ -2416,7 +2416,7 @@ async fn get_transaction_status(
             "chain_name": get_chain_name(transaction.chain_id),
             "timestamp": transaction.timestamp.to_rfc3339(),
         });
-        
+
         // Add transaction hash if available
         let mut response_obj = response.as_object().unwrap().clone();
         if let Some(tx_hash) = &transaction.tx_hash {
@@ -2425,7 +2425,7 @@ async fn get_transaction_status(
         } else {
             response_obj.insert("transaction_hash".to_string(), serde_json::Value::Null);
         }
-        
+
         // Add appropriate message based on status
         let message = match transaction.status.as_str() {
             "completed" => "Transaction completed successfully",
@@ -2434,7 +2434,7 @@ async fn get_transaction_status(
             _ => &format!("Transaction status: {}", transaction.status)
         };
         response_obj.insert("message".to_string(), serde_json::Value::String(message.to_string()));
-        
+
         HttpResponse::Ok().json(serde_json::Value::Object(response_obj))
     } else {
         HttpResponse::NotFound().json(serde_json::json!({
@@ -2455,7 +2455,7 @@ async fn get_user_transactions(
     let limit = query.get("limit")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(50);
-    
+
     let all_transactions = storage.get_transactions(1000);
     let user_transactions: Vec<serde_json::Value> = all_transactions
         .iter()
@@ -2468,18 +2468,18 @@ async fn get_user_transactions(
                 "chain_name": get_chain_name(t.chain_id),
                 "timestamp": t.timestamp.to_rfc3339(),
             });
-            
+
             if let Some(tx_hash) = &t.tx_hash {
                 tx_obj["transaction_hash"] = serde_json::Value::String(tx_hash.clone());
                 tx_obj["block_explorer_url"] = serde_json::Value::String(get_block_explorer_url(t.chain_id, tx_hash));
             } else {
                 tx_obj["transaction_hash"] = serde_json::Value::Null;
             }
-            
+
             tx_obj
         })
         .collect();
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "user_id": user_id,
@@ -2525,7 +2525,7 @@ async fn get_supported_chains() -> impl Responder {
             "contract_address": "0xaBEEEc6e6c1f6bfDE1d05db74B28847Ba5b44EAF"
         })
     ];
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "supported_chains": chains,
@@ -2539,7 +2539,7 @@ async fn get_chain_info(
     path: web::Path<u64>,
 ) -> impl Responder {
     let chain_id = path.into_inner();
-    
+
     let chain_info = match chain_id {
         1114 => serde_json::json!({
             "chain_id": 1114,
@@ -2587,7 +2587,7 @@ async fn get_chain_info(
             "is_supported": false
         })
     };
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "success": true,
         "chain_info": chain_info,
@@ -2601,7 +2601,7 @@ async fn get_transaction_by_hash(
     storage: Data<Arc<Storage>>,
 ) -> impl Responder {
     let tx_hash = path.into_inner();
-    
+
     let transactions = storage.get_transactions(1000);
     if let Some(transaction) = transactions.iter().find(|t| {
         t.tx_hash.as_ref().map(|h| h == &tx_hash).unwrap_or(false)
@@ -2616,7 +2616,7 @@ async fn get_transaction_by_hash(
             "timestamp": transaction.timestamp.to_rfc3339(),
             "block_explorer_url": get_block_explorer_url(transaction.chain_id, &tx_hash),
         });
-        
+
         // Add appropriate message based on status
         let mut response_obj = response.as_object().unwrap().clone();
         let message = match transaction.status.as_str() {
@@ -2626,7 +2626,7 @@ async fn get_transaction_by_hash(
             _ => &format!("Transaction status: {}", transaction.status)
         };
         response_obj.insert("message".to_string(), serde_json::Value::String(message.to_string()));
-        
+
         HttpResponse::Ok().json(serde_json::Value::Object(response_obj))
     } else {
         HttpResponse::NotFound().json(serde_json::json!({
@@ -2649,12 +2649,12 @@ async fn contract_health_check(
     let mut overall_status = "healthy";
     let mut total_chains = 0;
     let mut healthy_chains = 0;
-    
+
     // Check each chain's contract connectivity
     for (chain_id, chain_config) in &config.supported_chains {
         total_chains += 1;
         let mut chain_status = HashMap::new();
-        
+
         // Test contract connectivity
         let contract_healthy = match test_contract_connectivity(blockchain_manager.as_ref(), *chain_id).await {
             Ok(_) => {
@@ -2666,7 +2666,7 @@ async fn contract_health_check(
                 false
             }
         };
-        
+
         // Test RPC connectivity
         let rpc_healthy = match test_rpc_connectivity(blockchain_manager.as_ref(), *chain_id).await {
             Ok(_) => true,
@@ -2675,7 +2675,7 @@ async fn contract_health_check(
                 false
             }
         };
-        
+
         // Determine chain status
         let chain_overall_status = if contract_healthy && rpc_healthy {
             "healthy"
@@ -2684,31 +2684,31 @@ async fn contract_health_check(
         } else {
             "unhealthy"
         };
-        
+
         if chain_overall_status == "unhealthy" {
             overall_status = "degraded";
         }
-        
+
         chain_status.insert("status".to_string(), chain_overall_status.to_string());
         chain_status.insert("contract_address".to_string(), chain_config.contract_address.clone());
         chain_status.insert("rpc_url".to_string(), chain_config.rpc_url.clone());
         chain_status.insert("contract_healthy".to_string(), contract_healthy.to_string());
         chain_status.insert("rpc_healthy".to_string(), rpc_healthy.to_string());
         chain_status.insert("name".to_string(), chain_config.name.clone());
-        
+
         contract_status.insert(chain_id.to_string(), chain_status);
     }
-    
+
     // Calculate response time
     let response_time = start_time.elapsed().as_millis() as f64;
-    
+
     // Determine overall status
     if healthy_chains == 0 {
         overall_status = "critical";
     } else if healthy_chains < total_chains {
         overall_status = "degraded";
     }
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "status": overall_status,
         "timestamp": chrono::Utc::now().to_rfc3339(),
@@ -2753,38 +2753,38 @@ async fn detailed_contract_health_check(
     let start_time = std::time::Instant::now();
     let config = config_manager.get_config().await;
     let mut detailed_status = HashMap::new();
-    
+
  for chain_id in config.supported_chains.keys() {
             let mut chain_tests = HashMap::new();
-        
+
         // Test 1: Basic contract connectivity
         let basic_connectivity = match test_contract_connectivity(blockchain_manager.as_ref(), *chain_id).await {
             Ok(_) => ("healthy".to_string(), "Contract connectivity test passed".to_string()),
             Err(e) => ("unhealthy".to_string(), format!("Contract connectivity test failed: {}", e)),
         };
-        
+
         // Test 2: RPC connectivity
         let rpc_connectivity = match test_rpc_connectivity(blockchain_manager.as_ref(), *chain_id).await {
             Ok(_) => ("healthy".to_string(), "RPC connectivity test passed".to_string()),
             Err(e) => ("unhealthy".to_string(), format!("RPC connectivity test failed: {}", e)),
         };
-        
+
         // Test 3: Contract function calls (if contract is accessible)
         let function_tests = if basic_connectivity.0 == "healthy" {
             let mut functions = HashMap::new();
-            
+
             // Test getting payment typehash
             match blockchain_manager.get_payment_typehash(*chain_id).await {
                 Ok(_) => functions.insert("get_payment_typehash".to_string(), ("healthy".to_string(), "Function call successful".to_string())),
                 Err(e) => functions.insert("get_payment_typehash".to_string(), ("unhealthy".to_string(), format!("Function call failed: {}", e))),
             };
-            
+
             // Test getting EIP-712 domain
             match blockchain_manager.get_eip712_domain(*chain_id).await {
                 Ok(_) => functions.insert("get_eip712_domain".to_string(), ("healthy".to_string(), "Function call successful".to_string())),
                 Err(e) => functions.insert("get_eip712_domain".to_string(), ("unhealthy".to_string(), format!("Function call failed: {}", e))),
             };
-            
+
             functions
         } else {
             let mut functions = HashMap::new();
@@ -2792,16 +2792,16 @@ async fn detailed_contract_health_check(
             functions.insert("get_eip712_domain".to_string(), ("skipped".to_string(), "Skipped due to connectivity issues".to_string()));
             functions
         };
-        
+
         chain_tests.insert("basic_connectivity".to_string(), serde_json::json!(basic_connectivity));
         chain_tests.insert("rpc_connectivity".to_string(), serde_json::json!(rpc_connectivity));
         chain_tests.insert("function_tests".to_string(), serde_json::json!(function_tests));
-        
+
         detailed_status.insert(chain_id.to_string(), chain_tests);
     }
-    
+
     let response_time = start_time.elapsed().as_millis() as f64;
-    
+
     HttpResponse::Ok().json(serde_json::json!({
         "status": "completed",
         "timestamp": chrono::Utc::now().to_rfc3339(),
