@@ -424,97 +424,6 @@ impl<S> SecurityMiddlewareService<S> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_security_config_default() {
-        let config = SecurityConfig::default();
-        assert!(config.enable_cors);
-        assert!(config.enable_csrf);
-        assert!(config.enable_xss_protection);
-        assert!(config.enable_content_security_policy);
-        assert!(config.enable_hsts);
-        assert!(config.enable_frame_options);
-        assert!(config.enable_content_type_options);
-        assert!(config.enable_referrer_policy);
-        assert!(config.enable_permissions_policy);
-        assert_eq!(config.request_size_limit, 10 * 1024 * 1024);
-        assert!(config.enable_compression);
-        assert!(config.enable_logging);
-        assert!(config.enable_rate_limiting);
-        assert!(!config.enable_ip_whitelist);
-        assert!(config.allowed_ips.is_empty());
-        assert!(!config.security_headers.is_empty());
-    }
-
-    #[test]
-    fn test_input_validation() {
-        // Test valid input
-        assert!(SecurityMiddlewareService::<()>::validate_input("normal text").is_ok());
-
-        // Test SQL injection
-        assert!(SecurityMiddlewareService::<()>::validate_input("SELECT * FROM users").is_err());
-        assert!(SecurityMiddlewareService::<()>::validate_input("DROP TABLE users").is_err());
-
-        // Test XSS
-        assert!(
-            SecurityMiddlewareService::<()>::validate_input("<script>alert('xss')</script>")
-                .is_err()
-        );
-        assert!(
-            SecurityMiddlewareService::<()>::validate_input("javascript:alert('xss')").is_err()
-        );
-    }
-
-    #[test]
-    fn test_suspicious_request_detection() {
-        // Test normal request
-        assert!(!SecurityMiddlewareService::<()>::is_suspicious_request(
-            "192.168.1.1",
-            "Mozilla/5.0",
-            "/api/users"
-        ));
-
-        // Test suspicious request
-        assert!(SecurityMiddlewareService::<()>::is_suspicious_request(
-            "192.168.1.1",
-            "sqlmap",
-            "/admin"
-        ));
-    }
-
-    #[test]
-    fn test_input_sanitization() {
-        let input = "<script>alert('xss')</script>";
-        let sanitized = SecurityMiddlewareService::<()>::sanitize_input(input);
-        assert!(!sanitized.contains("<script>"));
-        assert!(sanitized.contains("&lt;script&gt;"));
-    }
-
-    #[test]
-    fn test_cors_configuration() {
-        let config = SecurityConfig::default();
-        let cors = cors_config(&config);
-        // Removed invalid assertion: cors.allowed_origins() does not exist in actix-cors v0.7.1
-    }
-
-    #[test]
-    fn test_compression_configuration() {
-        let config = SecurityConfig::default();
-        let _compression = compression_config(&config);
-        // Just test that it doesn't panic
-    }
-
-    #[test]
-    fn test_logging_configuration() {
-        let config = SecurityConfig::default();
-        let _logger = logging_config(&config);
-        // Just test that it doesn't panic
-    }
-}
-
 // CORS configuration
 pub fn cors_config(config: &SecurityConfig) -> Cors {
     let mut cors = Cors::default();
@@ -796,5 +705,96 @@ where
             let res = fut.await?;
             Ok(res.map_into_boxed_body())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_security_config_default() {
+        let config = SecurityConfig::default();
+        assert!(config.enable_cors);
+        assert!(config.enable_csrf);
+        assert!(config.enable_xss_protection);
+        assert!(config.enable_content_security_policy);
+        assert!(config.enable_hsts);
+        assert!(config.enable_frame_options);
+        assert!(config.enable_content_type_options);
+        assert!(config.enable_referrer_policy);
+        assert!(config.enable_permissions_policy);
+        assert_eq!(config.request_size_limit, 10 * 1024 * 1024);
+        assert!(config.enable_compression);
+        assert!(config.enable_logging);
+        assert!(config.enable_rate_limiting);
+        assert!(!config.enable_ip_whitelist);
+        assert!(config.allowed_ips.is_empty());
+        assert!(!config.security_headers.is_empty());
+    }
+
+    #[test]
+    fn test_input_validation() {
+        // Test valid input
+        assert!(SecurityMiddlewareService::<()>::validate_input("normal text").is_ok());
+
+        // Test SQL injection
+        assert!(SecurityMiddlewareService::<()>::validate_input("SELECT * FROM users").is_err());
+        assert!(SecurityMiddlewareService::<()>::validate_input("DROP TABLE users").is_err());
+
+        // Test XSS
+        assert!(
+            SecurityMiddlewareService::<()>::validate_input("<script>alert('xss')</script>")
+                .is_err()
+        );
+        assert!(
+            SecurityMiddlewareService::<()>::validate_input("javascript:alert('xss')").is_err()
+        );
+    }
+
+    #[test]
+    fn test_suspicious_request_detection() {
+        // Test normal request
+        assert!(!SecurityMiddlewareService::<()>::is_suspicious_request(
+            "192.168.1.1",
+            "Mozilla/5.0",
+            "/api/users"
+        ));
+
+        // Test suspicious request
+        assert!(SecurityMiddlewareService::<()>::is_suspicious_request(
+            "192.168.1.1",
+            "sqlmap",
+            "/admin"
+        ));
+    }
+
+    #[test]
+    fn test_input_sanitization() {
+        let input = "<script>alert('xss')</script>";
+        let sanitized = SecurityMiddlewareService::<()>::sanitize_input(input);
+        assert!(!sanitized.contains("<script>"));
+        assert!(sanitized.contains("&lt;script&gt;"));
+    }
+
+    #[test]
+    fn test_cors_configuration() {
+        let config = SecurityConfig::default();
+        let cors = cors_config(&config);
+        // Removed invalid assertion: cors.allowed_origins() does not exist in actix-cors v0.7.1
+    }
+
+    #[test]
+    fn test_compression_configuration() {
+        let config = SecurityConfig::default();
+        let _compression = compression_config(&config);
+        // Just test that it doesn't panic
+    }
+
+    #[test]
+    fn test_logging_configuration() {
+        let config = SecurityConfig::default();
+        let _logger = logging_config(&config);
+        // Just test that it doesn't panic
     }
 }
