@@ -1,5 +1,6 @@
 [workspace]
 # Keep workspace dependency lockfile in sync during the PR cleanup.
+# Regenerate locks after the anyhow result migration.
 members = [
     "airchainpay-relay-rust/airchainpay-relay",
     "airchainpay-wallet-core"
