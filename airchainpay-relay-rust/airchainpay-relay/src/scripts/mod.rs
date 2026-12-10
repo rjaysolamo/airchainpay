@@ -29,7 +29,7 @@ impl DeploymentScripts {
     pub async fn deploy(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!(
             "Starting deployment for environment: {}",
             config.environment
@@ -54,7 +54,7 @@ impl DeploymentScripts {
         Ok(())
     }
 
-    fn validate_config(&self, config: &DeploymentConfig) -> Result<(), Box<dyn std::error::Error>> {
+    fn validate_config(&self, config: &DeploymentConfig) -> anyhow::Result<()> {
         if config.environment.is_empty() {
             return Err("Environment name is required".into());
         }
@@ -81,7 +81,7 @@ impl DeploymentScripts {
     async fn build_docker_image(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Building Docker image...");
 
         let output = Command::new("docker")
@@ -100,7 +100,7 @@ impl DeploymentScripts {
     async fn push_docker_image(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Pushing Docker image...");
 
         let output = Command::new("docker")
@@ -119,7 +119,7 @@ impl DeploymentScripts {
     async fn deploy_to_kubernetes(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Deploying to Kubernetes...");
 
         // Generate Kubernetes manifests
@@ -235,7 +235,7 @@ spec:
     async fn run_health_checks(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Running health checks...");
 
         // Wait for deployment to be ready
@@ -262,7 +262,7 @@ spec:
     async fn test_api_endpoint(
         &self,
         config: &DeploymentConfig,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         // Get service URL
         let output = Command::new("kubectl")
             .args([
@@ -295,7 +295,7 @@ spec:
         &self,
         environment: &str,
         version: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Rolling back {environment} to version {version}");
 
         let output = Command::new("kubectl")
@@ -319,7 +319,7 @@ spec:
         &self,
         environment: &str,
         replicas: u32,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Scaling {environment} to {replicas} replicas");
 
         let output = Command::new("kubectl")
@@ -345,7 +345,7 @@ spec:
 pub struct UtilityScripts;
 
 impl UtilityScripts {
-    pub async fn generate_secrets(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn generate_secrets(&self) -> anyhow::Result<()> {
         println!("Generating secrets...");
 
         let secrets = vec![
@@ -363,7 +363,7 @@ impl UtilityScripts {
         Ok(())
     }
 
-    fn generate_random_string(&self, length: usize) -> Result<String, Box<dyn std::error::Error>> {
+    fn generate_random_string(&self, length: usize) -> anyhow::Result<String> {
         use rand::Rng;
         let mut rng = rand::rng();
         let chars: Vec<char> = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -377,7 +377,7 @@ impl UtilityScripts {
         Ok(result)
     }
 
-    pub async fn check_payments(&self, chain_id: u64) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn check_payments(&self, chain_id: u64) -> anyhow::Result<()> {
         println!("Checking payments for chain {chain_id}");
 
         // This would implement payment verification logic
@@ -387,7 +387,7 @@ impl UtilityScripts {
         Ok(())
     }
 
-    pub async fn compare_networks(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn compare_networks(&self) -> anyhow::Result<()> {
         println!("Comparing network configurations...");
 
         let networks = vec![1, 137, 56]; // Ethereum, Polygon, BSC
@@ -401,7 +401,7 @@ impl UtilityScripts {
         Ok(())
     }
 
-    pub async fn backup_database(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn backup_database(&self) -> anyhow::Result<()> {
         println!("Creating database backup...");
 
         let backup_dir = "./backups";
@@ -426,7 +426,7 @@ impl UtilityScripts {
     pub async fn restore_database(
         &self,
         backup_file: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         println!("Restoring database from {backup_file}");
 
         if !Path::new(backup_file).exists() {
@@ -446,7 +446,7 @@ impl UtilityScripts {
         Ok(())
     }
 
-    pub async fn cleanup_old_data(&self, days: u32) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn cleanup_old_data(&self, days: u32) -> anyhow::Result<()> {
         println!("Cleaning up data older than {days} days");
 
         let cutoff_date = chrono::Utc::now() - chrono::Duration::days(days as i64);
@@ -488,7 +488,7 @@ impl UtilityScripts {
     }
 }
 
-pub async fn run_deployment_script() -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run_deployment_script() -> anyhow::Result<()> {
     let config = DeploymentConfig {
         environment: std::env::var("ENVIRONMENT").unwrap_or_else(|_| "staging".to_string()),
         version: std::env::var("VERSION").unwrap_or_else(|_| "1.0.0".to_string()),
@@ -513,7 +513,7 @@ pub async fn run_deployment_script() -> Result<(), Box<dyn std::error::Error>> {
     deployment_scripts.deploy(&config).await
 }
 
-pub async fn run_utility_script(script_name: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run_utility_script(script_name: &str) -> anyhow::Result<()> {
     let utility_scripts = UtilityScripts;
 
     match script_name {
