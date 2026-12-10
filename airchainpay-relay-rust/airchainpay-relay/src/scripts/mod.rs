@@ -122,7 +122,9 @@ impl DeploymentScripts {
 
             if !output.status.success() {
                 let error = String::from_utf8_lossy(&output.stderr);
-                return Err(anyhow::Error::msg(format!("Kubernetes deployment failed: {error}")));
+                return Err(anyhow::Error::msg(format!(
+                    "Kubernetes deployment failed: {error}"
+                )));
             }
         }
 

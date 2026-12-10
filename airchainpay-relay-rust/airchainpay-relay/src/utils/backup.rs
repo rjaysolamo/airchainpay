@@ -382,7 +382,9 @@ impl BackupManager {
             if options.verify_integrity {
                 let current_checksum = self.calculate_checksum(&backup_path).await?;
                 if current_checksum != metadata.checksum {
-                    return Err(anyhow::Error::msg("Backup file checksum verification failed"));
+                    return Err(anyhow::Error::msg(
+                        "Backup file checksum verification failed",
+                    ));
                 }
             }
 
