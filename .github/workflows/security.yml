@@ -28,6 +28,34 @@ jobs:
       - name: Audit Rust dependencies
         run: cargo audit
 
+  relay-audit:
+    name: Relay dependency audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit relay dependencies
+        run: cargo audit
+
+  cargo-machete:
+    name: Unused Rust dependency check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-machete
+        run: cargo install cargo-machete --locked
+      - name: Check workspace dependencies
+        run: cargo machete
+      - name: Check relay dependencies
+        working-directory: airchainpay-relay-rust/airchainpay-relay
+        run: cargo machete
+
   npm-audit:
     name: JavaScript dependency audit
     runs-on: ubuntu-latest
