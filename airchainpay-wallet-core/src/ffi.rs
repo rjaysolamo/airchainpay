@@ -443,7 +443,11 @@ pub extern "C" fn wallet_core_delete_wallet(wallet_id: *const c_char) -> SecureR
     SecureResult::success("deleted".to_string())
 }
 
-/// Free a C string with secure memory cleanup
+/// Free a C string with secure memory cleanup.
+///
+/// # Safety
+/// `ptr` must be null or a pointer returned by this library's C-string allocation API,
+/// and it must not have been freed already.
 #[no_mangle]
 pub unsafe extern "C" fn wallet_core_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
@@ -453,7 +457,11 @@ pub unsafe extern "C" fn wallet_core_free_string(ptr: *mut c_char) {
     }
 }
 
-/// Free a SecureResult with secure memory cleanup
+/// Free a SecureResult with secure memory cleanup.
+///
+/// # Safety
+/// `result` must be null or a valid, uniquely owned pointer to a `SecureResult`
+/// allocated by this library, and it must not have been freed already.
 #[no_mangle]
 pub unsafe extern "C" fn wallet_core_free_result(result: *mut SecureResult) {
     if !result.is_null() {
