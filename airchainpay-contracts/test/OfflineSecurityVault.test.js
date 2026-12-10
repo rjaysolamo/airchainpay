@@ -23,7 +23,6 @@ describe("OfflineSecurityVault", function () {
   const NATIVE = ethers.ZeroAddress;
   const COOLDOWN = 24 * 60 * 60; // WITHDRAWAL_COOLDOWN = 1 day
   let futureDeadline;
-  let snapshotId;
 
 
   async function signPayment(signer, payment) {
@@ -58,15 +57,6 @@ describe("OfflineSecurityVault", function () {
 
     const block = await ethers.provider.getBlock("latest");
     futureDeadline = block.timestamp + 3600;
-
-    // Snapshot after setup so that any time manipulation (evm_increaseTime) in a
-    // test is fully rolled back and cannot leak into other test files sharing
-    // the same in-process Hardhat network clock.
-    snapshotId = await ethers.provider.send("evm_snapshot", []);
-  });
-
-  afterEach(async function () {
-    await ethers.provider.send("evm_revert", [snapshotId]);
   });
 
 
