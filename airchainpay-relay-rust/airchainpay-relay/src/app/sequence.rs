@@ -265,7 +265,7 @@ impl SequenceValidator {
             };
         }
         let sig = incoming.signed_tx.trim();
-        if !(sig.starts_with("0x") && sig.len() > 2 && sig.len() % 2 == 0) {
+        if !(sig.starts_with("0x") && sig.len() > 2 && sig.len().is_multiple_of(2)) {
             return SequenceDecision::RejectInvalid {
                 reason: "signed_tx must be 0x-prefixed even-length hex".to_string(),
             };
