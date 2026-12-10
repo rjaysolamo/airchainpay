@@ -563,7 +563,7 @@ mod tests {
         let err = mgr
             .sign_offline_payment(input("400"), "1000", ok_sign)
             .unwrap_err();
-        assert!(err.to_string().contains("Insufficient available balance"));
+        assert!(err.to_string().contains("exceeds escrowed"));
         // Rejected signing must NOT advance the nonce (still 1 from the first sign).
         assert_eq!(mgr.current_nonce(ALICE).unwrap(), 1);
 
