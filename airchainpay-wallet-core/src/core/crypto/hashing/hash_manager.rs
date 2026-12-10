@@ -74,6 +74,12 @@ impl HashManager {
     }
 }
 
+impl Default for HashManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for HashManager {
     fn drop(&mut self) {
         // Clear any sensitive data
