@@ -82,7 +82,7 @@ impl BLESecurityManager {
                 .scan(&[])
                 .await
                 .map_err(|_| WalletError::ble("Failed to start BLE scan"))?;
-            while let Some(_) = scan.next().await {
+            while scan.next().await.is_some() {
                 // BLE device scan logic is stubbed for build
             }
             Err(WalletError::ble("No suitable BLE receiver found"))
@@ -149,6 +149,12 @@ impl BLESecurityManager {
         let payment_data: BLEPaymentData = serde_json::from_slice(&plaintext)
             .map_err(|e| WalletError::crypto(format!("Deserialization failed: {}", e)))?;
         Ok(payment_data)
+    }
+}
+
+impl Default for BLESecurityManager {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
