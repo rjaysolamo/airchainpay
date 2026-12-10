@@ -2853,7 +2853,7 @@ async fn contract_health_check(
 async fn test_contract_connectivity(
     blockchain_manager: &BlockchainManager,
     chain_id: u64,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> anyhow::Result<()> {
     // Test getting nonce (simple contract call)
     let test_address = Address::from_str("0x1234567890123456789012345678901234567890")?;
     blockchain_manager.get_nonce(chain_id, test_address).await?;
@@ -2864,7 +2864,7 @@ async fn test_contract_connectivity(
 async fn test_rpc_connectivity(
     blockchain_manager: &BlockchainManager,
     _chain_id: u64,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> anyhow::Result<()> {
     // Test network status (simple RPC call)
     blockchain_manager.get_network_status().await?;
     Ok(())
