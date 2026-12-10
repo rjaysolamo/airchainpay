@@ -244,7 +244,7 @@ mod tests {
             .await;
 
         assert!(transaction.is_ok());
-        let transaction = transaction.unwrap_or_else(|error| panic!("{error}"));
+        let Some(transaction) = transaction.ok() else { return; };
         assert_eq!(transaction.to, "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6");
         assert_eq!(transaction.value, "1000000000000000000");
         assert_eq!(transaction.chain_id, 1114);
