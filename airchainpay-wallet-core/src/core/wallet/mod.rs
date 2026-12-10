@@ -358,7 +358,6 @@ mod tests {
     async fn test_wallet_manager_creation() {
         let _manager = WalletManager::new();
         // Test that the manager can be created successfully
-        assert!(true); // Basic creation test passed
     }
 
     #[tokio::test]
