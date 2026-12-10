@@ -3,7 +3,6 @@ use crate::shared::error::WalletError;
 use crate::shared::WalletResult;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, Key, KeyInit, Nonce};
-use anyhow::Result;
 use chacha20poly1305::{ChaCha20Poly1305, Key as ChaChaKey, Nonce as ChaChaNonce};
 use rand_core::OsRng;
 use rand_core::RngCore;
@@ -171,8 +170,8 @@ mod tests {
 
     #[test]
     fn test_encryption_manager_new() {
-        let _manager = EncryptionManager::new(EncryptionAlgorithm::AES256GCM);
-        assert!(true); // Manager created successfully
+        let manager = EncryptionManager::new(EncryptionAlgorithm::AES256GCM);
+        assert_eq!(manager.algorithm, EncryptionAlgorithm::AES256GCM);
     }
 
     #[test]
