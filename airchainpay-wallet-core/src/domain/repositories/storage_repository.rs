@@ -13,7 +13,7 @@ pub trait StorageRepository {
     async fn store(&self, key: &str, data: &[u8]) -> Result<()>;
 
     /// Retrieve encrypted data
-    async fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError>;
+    async fn retrieve(&self, key: &str) -> Result<Vec<u8>>;
 
     /// Delete stored data
     async fn delete(&self, key: &str) -> Result<()>;
