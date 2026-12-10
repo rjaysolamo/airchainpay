@@ -603,7 +603,7 @@ impl BackupManager {
     pub async fn get_backup_metadata(
         &self,
         backup_id: &str,
-    ) -> Result<Option<BackupMetadata>, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<Option<BackupMetadata>> {
         let backups = self.backups.read().await;
 
         if let Some(metadata) = backups.get(backup_id) {
