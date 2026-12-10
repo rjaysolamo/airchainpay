@@ -28,6 +28,9 @@ jobs:
         run: |
           rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts
+      - name: Apply compatible security patches
+        working-directory: airchainpay-contracts
+        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Install locked dependencies
         working-directory: airchainpay-contracts
         run: npm ci
