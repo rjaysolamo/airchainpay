@@ -8,7 +8,7 @@ pub type TransactionHash = String;
 pub type BlockNumber = u64;
 pub type GasPrice = u64;
 pub type GasLimit = u64;
-pub type Amount = String; 
+pub type Amount = String;
 pub type Balance = String;
 
 // Network types - Core Testnet, Base Sepolia, Lisk Sepolia, Ethereum Holesky
@@ -268,7 +268,10 @@ mod tests {
 
     #[test]
     fn test_network_rpc_urls() {
-        assert_eq!(Network::CoreTestnet.rpc_url(), "https://rpc.test2.btcs.network");
+        assert_eq!(
+            Network::CoreTestnet.rpc_url(),
+            "https://rpc.test2.btcs.network"
+        );
         assert_eq!(Network::BaseSepolia.rpc_url(), "https://sepolia.base.org");
     }
 
@@ -312,4 +315,4 @@ mod tests {
         assert!(token.is_stablecoin);
         assert!(!token.is_native);
     }
-} 
+}

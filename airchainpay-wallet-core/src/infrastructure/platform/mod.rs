@@ -1,8 +1,8 @@
 //! Platform-specific implementations
-//! 
+//!
 //! This module contains platform-specific implementations for different
 //! operating systems and platforms (iOS, Android, Linux, macOS, Windows).
-//! 
+//!
 //! SECURITY: This module implements hardened storage with:
 //! - Memory zeroization for sensitive data
 //! - Secure key derivation and encryption (Argon2 + AES-256-GCM)
@@ -17,19 +17,19 @@
 
 use crate::shared::error::WalletError;
 use crate::shared::types::SecurityLevel;
-use aes_gcm::{Aes256Gcm, KeyInit, aead::{Aead}};
 use aes_gcm::aead::generic_array::GenericArray;
+use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit};
 use argon2::{Argon2, PasswordHasher};
 use rand_core::OsRng;
 use rand_core::RngCore;
+use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::PathBuf;
 use std::os::unix::fs::PermissionsExt;
-use zeroize::Zeroizing;
+use std::path::PathBuf;
 #[cfg(not(target_os = "android"))]
 use sys_info;
-use std::env;
+use zeroize::Zeroizing;
 
 /// Platform-specific features and capabilities
 pub struct PlatformFeatures {
@@ -51,7 +51,7 @@ impl PlatformFeatures {
         #[cfg(not(target_os = "android"))]
         let platform_name = sys_info::os_type().unwrap_or_else(|_| "unknown".to_string());
         let architecture = "unknown".to_string();
-        
+
         // No hardware-backed key storage, Keychain, Keystore, or biometric
         // integration is implemented by this crate. Report only verified
         // capabilities; encrypted file storage is not hardware-backed storage.
@@ -106,16 +106,16 @@ impl PlatformFeatures {
 pub trait PlatformStorage {
     /// Store data securely
     fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError>;
-    
+
     /// Retrieve data securely
     fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError>;
-    
+
     /// Delete data securely
     fn delete(&self, key: &str) -> Result<(), WalletError>;
-    
+
     /// Check if data exists
     fn exists(&self, key: &str) -> Result<bool, WalletError>;
-    
+
     /// List all stored keys
     fn list_keys(&self) -> Result<Vec<String>, WalletError>;
 }
@@ -124,16 +124,16 @@ pub trait PlatformStorage {
 pub trait BiometricAuth {
     /// Check if biometric authentication is available
     fn is_available(&self) -> Result<bool, WalletError>;
-    
+
     /// Authenticate using biometrics
     fn authenticate(&self, reason: &str) -> Result<bool, WalletError>;
-    
+
     /// Check if biometric authentication is enabled
     fn is_enabled(&self) -> Result<bool, WalletError>;
-    
+
     /// Enable biometric authentication
     fn enable(&self) -> Result<(), WalletError>;
-    
+
     /// Disable biometric authentication
     fn disable(&self) -> Result<(), WalletError>;
 }
@@ -142,16 +142,16 @@ pub trait BiometricAuth {
 pub trait SecureEnclave {
     /// Check if secure enclave is available
     fn is_available(&self) -> Result<bool, WalletError>;
-    
+
     /// Generate key pair in secure enclave
     fn generate_key_pair(&self, key_id: &str) -> Result<String, WalletError>;
-    
+
     /// Sign data using secure enclave
     fn sign(&self, key_id: &str, data: &[u8]) -> Result<Vec<u8>, WalletError>;
-    
+
     /// Get public key from secure enclave
     fn get_public_key(&self, key_id: &str) -> Result<String, WalletError>;
-    
+
     /// Delete key from secure enclave
     fn delete_key(&self, key_id: &str) -> Result<(), WalletError>;
 }
@@ -168,25 +168,25 @@ impl PlatformManager {
     /// Create a new platform manager
     pub fn new() -> Result<Self, WalletError> {
         let features = PlatformFeatures::detect();
-        
+
         let storage: Box<dyn PlatformStorage> = match features.platform_name.as_str() {
             "ios" => Box::new(SecureFileStorage::new()?),
             "android" => Box::new(SecureFileStorage::new()?),
             _ => Box::new(SecureFileStorage::new()?),
         };
-        
+
         let biometric_auth: Box<dyn BiometricAuth> = match features.platform_name.as_str() {
             "ios" => Box::new(NoBiometricAuth::new()),
             "android" => Box::new(NoBiometricAuth::new()),
             _ => Box::new(NoBiometricAuth::new()),
         };
-        
+
         let secure_enclave: Box<dyn SecureEnclave> = match features.platform_name.as_str() {
             "ios" => Box::new(NoSecureEnclave::new()),
             "macos" => Box::new(NoSecureEnclave::new()),
             _ => Box::new(NoSecureEnclave::new()),
         };
-        
+
         Ok(Self {
             features,
             storage,
@@ -250,11 +250,13 @@ impl SecureFileStorage {
             argon2::Version::V0x13,
             argon2::Params::new(65536, 3, 1, Some(32))?,
         );
-        let password_hash = argon2.hash_password(password.as_bytes(), &salt)
+        let password_hash = argon2
+            .hash_password(password.as_bytes(), &salt)
             .map_err(|e| WalletError::crypto(format!("Password hashing failed: {}", e)))?;
-        
+
         // Handle the case where hash might be None
-        let hash = password_hash.hash
+        let hash = password_hash
+            .hash
             .ok_or_else(|| WalletError::crypto("Password hash is empty".to_string()))?;
         let hash_bytes = hash.as_bytes();
         let mut key = Zeroizing::new([0u8; 32]);
@@ -268,14 +270,14 @@ impl SecureFileStorage {
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut path = base_dir.join("airchainpay");
         fs::create_dir_all(&path).ok();
-        
+
         // Use a hash of the key for the filename to prevent key enumeration
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(key.as_bytes());
         let hash = hasher.finalize();
         let filename = hex::encode(&hash[..16]); // Use first 16 bytes of hash
-        
+
         path.push(format!("{}.dat", filename));
         path
     }
@@ -285,16 +287,16 @@ impl SecureFileStorage {
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut salt_path = base_dir.join("airchainpay");
         fs::create_dir_all(&salt_path).ok();
-        
+
         // Use a hash of the key for the salt filename
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(key.as_bytes());
         let hash = hasher.finalize();
         let filename = hex::encode(&hash[..16]);
-        
+
         salt_path.push(format!("{}.salt", filename));
-        
+
         if salt_path.exists() {
             let mut salt = Zeroizing::new(vec![]);
             File::open(&salt_path)?.read_to_end(&mut salt)?;
@@ -321,20 +323,21 @@ impl PlatformStorage for SecureFileStorage {
         let password = Self::get_password()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
-        
+
         let cipher = Aes256Gcm::new(GenericArray::from_slice(&*key_bytes));
         let mut nonce = [0u8; 12];
         let mut rng = OsRng;
         rng.fill_bytes(&mut nonce);
-        
-        let ciphertext = cipher.encrypt(GenericArray::from_slice(&nonce), data)
+
+        let ciphertext = cipher
+            .encrypt(GenericArray::from_slice(&nonce), data)
             .map_err(|e| WalletError::crypto(format!("Encryption failed: {}", e)))?;
-        
+
         let mut file = File::create(Self::file_path(key))?;
         file.set_permissions(fs::Permissions::from_mode(0o600))?;
         file.write_all(&nonce)?;
         file.write_all(&ciphertext)?;
-        
+
         Ok(())
     }
 
@@ -342,38 +345,39 @@ impl PlatformStorage for SecureFileStorage {
         let password = Self::get_password()?;
         let salt = Self::get_salt(key)?;
         let key_bytes = Self::derive_key(&password, &salt)?;
-        
+
         let cipher = Aes256Gcm::new(GenericArray::from_slice(&*key_bytes));
         let mut file = File::open(Self::file_path(key))?;
-        
+
         let mut nonce = [0u8; 12];
         file.read_exact(&mut nonce)?;
-        
+
         let mut ciphertext = vec![];
         file.read_to_end(&mut ciphertext)?;
-        
-        let plaintext = cipher.decrypt(GenericArray::from_slice(&nonce), ciphertext.as_slice())
+
+        let plaintext = cipher
+            .decrypt(GenericArray::from_slice(&nonce), ciphertext.as_slice())
             .map_err(|e| WalletError::crypto(format!("Decryption failed: {}", e)))?;
-        
+
         Ok(plaintext)
     }
 
     fn delete(&self, key: &str) -> Result<(), WalletError> {
         let _ = fs::remove_file(Self::file_path(key));
-        
+
         // Also delete the salt file
         let base_dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("./secure_storage"));
         let mut salt_path = base_dir.join("airchainpay");
-        
-        use sha2::{Sha256, Digest};
+
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(key.as_bytes());
         let hash = hasher.finalize();
         let filename = hex::encode(&hash[..16]);
-        
+
         salt_path.push(format!("{}.salt", filename));
         let _ = fs::remove_file(salt_path);
-        
+
         Ok(())
     }
 
@@ -384,7 +388,9 @@ impl PlatformStorage for SecureFileStorage {
     fn list_keys(&self) -> Result<Vec<String>, WalletError> {
         // This is intentionally limited for security - we don't want to enumerate keys
         // In production, this should be restricted or require authentication
-        Err(WalletError::crypto("Key enumeration not allowed for security".to_string()))
+        Err(WalletError::crypto(
+            "Key enumeration not allowed for security".to_string(),
+        ))
     }
 }
 
@@ -413,11 +419,13 @@ impl FileStorage {
     fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; 32], WalletError> {
         let salt = argon2::password_hash::SaltString::encode_b64(salt)?;
         let argon2 = Argon2::default();
-        let password_hash = argon2.hash_password(password.as_bytes(), &salt)
+        let password_hash = argon2
+            .hash_password(password.as_bytes(), &salt)
             .map_err(|e| WalletError::crypto(format!("Password hashing failed: {}", e)))?;
-        
+
         // Handle the case where hash might be None
-        let hash = password_hash.hash
+        let hash = password_hash
+            .hash
             .ok_or_else(|| WalletError::crypto("Password hash is empty".to_string()))?;
         let hash_bytes = hash.as_bytes();
         let mut key = [0u8; 32];
@@ -465,7 +473,8 @@ impl PlatformStorage for FileStorage {
         let mut nonce = [0u8; 12];
         let mut rng = OsRng;
         rng.fill_bytes(&mut nonce);
-        let ciphertext = cipher.encrypt(GenericArray::from_slice(&nonce), data)
+        let ciphertext = cipher
+            .encrypt(GenericArray::from_slice(&nonce), data)
             .map_err(|e| WalletError::crypto(format!("Encryption failed: {}", e)))?;
         let mut file = File::create(Self::file_path(key))?;
         file.set_permissions(fs::Permissions::from_mode(0o600))?;
@@ -484,7 +493,8 @@ impl PlatformStorage for FileStorage {
         file.read_exact(&mut nonce)?;
         let mut ciphertext = vec![];
         file.read_to_end(&mut ciphertext)?;
-        let plaintext = cipher.decrypt(GenericArray::from_slice(&nonce), ciphertext.as_slice())
+        let plaintext = cipher
+            .decrypt(GenericArray::from_slice(&nonce), ciphertext.as_slice())
             .map_err(|e| WalletError::crypto(format!("Decryption failed: {}", e)))?;
         Ok(plaintext)
     }
@@ -533,19 +543,19 @@ impl BiometricAuth for NoBiometricAuth {
     fn is_available(&self) -> Result<bool, WalletError> {
         Ok(false)
     }
-    
+
     fn authenticate(&self, _reason: &str) -> Result<bool, WalletError> {
         Ok(false)
     }
-    
+
     fn is_enabled(&self) -> Result<bool, WalletError> {
         Ok(false)
     }
-    
+
     fn enable(&self) -> Result<(), WalletError> {
         Ok(())
     }
-    
+
     fn disable(&self) -> Result<(), WalletError> {
         Ok(())
     }
@@ -562,23 +572,33 @@ impl NoSecureEnclave {
 
 impl SecureEnclave for NoSecureEnclave {
     fn is_available(&self) -> Result<bool, WalletError> {
-        Err(WalletError::config("Secure enclave is not available on this platform."))
+        Err(WalletError::config(
+            "Secure enclave is not available on this platform.",
+        ))
     }
-    
+
     fn generate_key_pair(&self, _key_id: &str) -> Result<String, WalletError> {
-        Err(WalletError::config("Secure enclave is not available on this platform."))
+        Err(WalletError::config(
+            "Secure enclave is not available on this platform.",
+        ))
     }
-    
+
     fn sign(&self, _key_id: &str, _data: &[u8]) -> Result<Vec<u8>, WalletError> {
-        Err(WalletError::config("Secure enclave is not available on this platform."))
+        Err(WalletError::config(
+            "Secure enclave is not available on this platform.",
+        ))
     }
-    
+
     fn get_public_key(&self, _key_id: &str) -> Result<String, WalletError> {
-        Err(WalletError::config("Secure enclave is not available on this platform."))
+        Err(WalletError::config(
+            "Secure enclave is not available on this platform.",
+        ))
     }
-    
+
     fn delete_key(&self, _key_id: &str) -> Result<(), WalletError> {
-        Err(WalletError::config("Secure enclave is not available on this platform."))
+        Err(WalletError::config(
+            "Secure enclave is not available on this platform.",
+        ))
     }
 }
 
@@ -604,4 +624,4 @@ mod tests {
         let manager = PlatformManager::new();
         assert!(manager.is_ok());
     }
-} 
+}

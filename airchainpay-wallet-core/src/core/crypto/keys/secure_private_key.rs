@@ -24,16 +24,22 @@ impl SecurePrivateKey {
     /// Perform cryptographic operations without exposing the key
     /// This method takes a closure that receives the key bytes temporarily
     /// All memory is automatically zeroized after use
-    pub fn with_key<F, T>(&self, storage: &dyn crate::infrastructure::platform::PlatformStorage, f: F) -> Result<T, WalletError>
+    pub fn with_key<F, T>(
+        &self,
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+        f: F,
+    ) -> Result<T, WalletError>
     where
         F: FnOnce(&[u8]) -> Result<T, WalletError>,
     {
         // Retrieve key from secure storage into zeroized memory
         let key_bytes = Zeroizing::new(storage.retrieve(&self.key_id)?);
-        
+
         // Validate key length
         if key_bytes.len() != PRIVATE_KEY_SIZE {
-            return Err(WalletError::crypto("Invalid private key length".to_string()));
+            return Err(WalletError::crypto(
+                "Invalid private key length".to_string(),
+            ));
         }
 
         // Execute the operation with the key
@@ -45,14 +51,24 @@ impl SecurePrivateKey {
 
     /// Create a SecurePrivateKey from existing key bytes and store securely
     /// Input bytes are zeroized after storage
-    pub fn from_bytes(key_id: String, bytes: &[u8], storage: &dyn crate::infrastructure::platform::PlatformStorage) -> Result<Self, WalletError> {
+    pub fn from_bytes(
+        key_id: String,
+        bytes: &[u8],
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+    ) -> Result<Self, WalletError> {
         if bytes.len() != PRIVATE_KEY_SIZE {
-            return Err(WalletError::crypto("Invalid private key length".to_string()));
+            return Err(WalletError::crypto(
+                "Invalid private key length".to_string(),
+            ));
         }
 
         // Validate the key is a valid secp256k1 private key
-        let _secret_key = secp256k1::SecretKey::from_byte_array(bytes.try_into().map_err(|_| WalletError::crypto("Invalid private key format".to_string()))?)
-            .map_err(|_| WalletError::crypto("Invalid private key".to_string()))?;
+        let _secret_key = secp256k1::SecretKey::from_byte_array(
+            bytes
+                .try_into()
+                .map_err(|_| WalletError::crypto("Invalid private key format".to_string()))?,
+        )
+        .map_err(|_| WalletError::crypto("Invalid private key".to_string()))?;
 
         // Store the key securely
         storage.store(&key_id, bytes)?;
@@ -62,7 +78,10 @@ impl SecurePrivateKey {
 
     /// Generate a new private key and store it securely
     /// Uses cryptographically secure random number generation
-    pub fn generate(key_id: String, storage: &dyn crate::infrastructure::platform::PlatformStorage) -> Result<Self, WalletError> {
+    pub fn generate(
+        key_id: String,
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+    ) -> Result<Self, WalletError> {
         use rand_core::OsRng;
         use rand_core::RngCore;
         use secp256k1::SecretKey;
@@ -84,19 +103,32 @@ impl SecurePrivateKey {
 
     /// Delete the private key from secure storage
     /// This operation is irreversible
-    pub fn delete(&self, storage: &dyn crate::infrastructure::platform::PlatformStorage) -> Result<(), WalletError> {
+    pub fn delete(
+        &self,
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+    ) -> Result<(), WalletError> {
         storage.delete(&self.key_id)
     }
 
     /// Check if the private key exists in secure storage
-    pub fn exists(&self, storage: &dyn crate::infrastructure::platform::PlatformStorage) -> Result<bool, WalletError> {
+    pub fn exists(
+        &self,
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+    ) -> Result<bool, WalletError> {
         storage.exists(&self.key_id)
     }
 
     /// Validate the private key without exposing it
-    pub fn validate(&self, storage: &dyn crate::infrastructure::platform::PlatformStorage) -> Result<bool, WalletError> {
+    pub fn validate(
+        &self,
+        storage: &dyn crate::infrastructure::platform::PlatformStorage,
+    ) -> Result<bool, WalletError> {
         self.with_key(storage, |key_bytes| {
-            let secret_key = secp256k1::SecretKey::from_byte_array(key_bytes.try_into().map_err(|_| WalletError::crypto("Invalid private key format".to_string()))?);
+            let secret_key = secp256k1::SecretKey::from_byte_array(
+                key_bytes
+                    .try_into()
+                    .map_err(|_| WalletError::crypto("Invalid private key format".to_string()))?,
+            );
             Ok(secret_key.is_ok())
         })
     }
@@ -143,35 +175,46 @@ mod tests {
 
     impl PlatformStorage for MockStorage {
         fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
-            let mut storage = self.data.lock()
+            let mut storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage write");
             storage.insert(key.to_string(), data.to_vec());
             Ok(())
         }
 
         fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage read");
-            storage.get(key)
+            storage
+                .get(key)
                 .cloned()
                 .ok_or_else(|| WalletError::crypto("Key not found".to_string()))
         }
 
         fn delete(&self, key: &str) -> Result<(), WalletError> {
-            let mut storage = self.data.lock()
+            let mut storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage delete");
             storage.remove(key);
             Ok(())
         }
 
         fn exists(&self, key: &str) -> Result<bool, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage exists check");
             Ok(storage.contains_key(key))
         }
 
         fn list_keys(&self) -> Result<Vec<String>, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage list");
             Ok(storage.keys().cloned().collect())
         }
@@ -190,8 +233,7 @@ mod tests {
         let storage = MockStorage::new();
         let key = SecurePrivateKey::generate("test_key_exists".to_string(), &storage)
             .expect("Failed to generate secure private key");
-        assert!(key.exists(&storage)
-            .expect("Failed to check if key exists"));
+        assert!(key.exists(&storage).expect("Failed to check if key exists"));
     }
 
     #[test]
@@ -199,10 +241,12 @@ mod tests {
         let storage = MockStorage::new();
         let key = SecurePrivateKey::generate("test_key_with".to_string(), &storage)
             .expect("Failed to generate secure private key");
-        let result = key.with_key(&storage, |key_bytes| {
-            assert_eq!(key_bytes.len(), PRIVATE_KEY_SIZE);
-            Ok(())
-        }).expect("Failed to execute with_key operation");
+        let result = key
+            .with_key(&storage, |key_bytes| {
+                assert_eq!(key_bytes.len(), PRIVATE_KEY_SIZE);
+                Ok(())
+            })
+            .expect("Failed to execute with_key operation");
         assert_eq!(result, ());
     }
 
@@ -211,8 +255,7 @@ mod tests {
         let storage = MockStorage::new();
         let key = SecurePrivateKey::generate("test_key_validate".to_string(), &storage)
             .expect("Failed to generate secure private key");
-        assert!(key.validate(&storage)
-            .expect("Failed to validate key"));
+        assert!(key.validate(&storage).expect("Failed to validate key"));
     }
 
     #[test]
@@ -220,11 +263,10 @@ mod tests {
         let storage = MockStorage::new();
         let key = SecurePrivateKey::generate("test_key_delete".to_string(), &storage)
             .expect("Failed to generate secure private key");
-        assert!(key.exists(&storage)
-            .expect("Failed to check if key exists"));
-        key.delete(&storage)
-            .expect("Failed to delete key");
-        assert!(!key.exists(&storage)
+        assert!(key.exists(&storage).expect("Failed to check if key exists"));
+        key.delete(&storage).expect("Failed to delete key");
+        assert!(!key
+            .exists(&storage)
             .expect("Failed to check if key exists after deletion"));
     }
-} 
+}

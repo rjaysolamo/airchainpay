@@ -2,12 +2,12 @@
 //!
 //! This module handles SHA-256, SHA-3, and other cryptographic hash functions.
 
-pub mod hash_manager;
 pub mod hash_algorithm;
+pub mod hash_manager;
 
 // Re-export all public items from submodules
-pub use hash_manager::*;
 pub use hash_algorithm::*;
+pub use hash_manager::*;
 
 /// Hash result wrapper
 #[derive(Debug, Clone)]
@@ -21,7 +21,11 @@ impl HashResult {
     /// Create a new hash result
     pub fn new(algorithm: String, hash: Vec<u8>) -> Self {
         let hex = format!("0x{}", hex::encode(&hash));
-        Self { algorithm, hash, hex }
+        Self {
+            algorithm,
+            hash,
+            hex,
+        }
     }
 
     /// Get the hash as bytes
@@ -43,10 +47,9 @@ impl HashResult {
 #[cfg(test)]
 mod tests {
 
-
     #[test]
     fn test_hashing_module_imports() {
         // Test that hashing module can be imported
         assert!(true);
     }
-} 
+}

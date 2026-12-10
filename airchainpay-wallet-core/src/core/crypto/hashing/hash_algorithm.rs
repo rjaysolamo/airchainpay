@@ -5,4 +5,4 @@ pub enum HashAlgorithm {
     SHA512,
     Keccak256,
     Keccak512,
-} 
+}

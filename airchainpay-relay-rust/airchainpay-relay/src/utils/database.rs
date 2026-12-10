@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 // Remove logger import and replace with simple logging
 // use crate::logger::Logger;
 
@@ -18,4 +18,4 @@ pub struct DatabaseHealth {
     pub disk_usage_percent: f64,
     pub memory_usage_bytes: u64,
     pub uptime_seconds: f64,
-} 
+}

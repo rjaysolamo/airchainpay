@@ -7,37 +7,37 @@ use std::fmt;
 pub enum RelayError {
     // Blockchain errors
     Blockchain(BlockchainError),
-    
+
     // Validation errors
     Validation(ValidationError),
-    
+
     // Storage errors
     Storage(StorageError),
-    
+
     // API errors
     API(APIError),
-    
+
     // Configuration errors
     Config(ConfigError),
-    
+
     // Security errors
     Security(SecurityError),
-    
+
     // Compression errors
     Compression(CompressionError),
-    
+
     // Authentication errors
     Auth(AuthError),
-    
+
     // Monitoring errors
     Monitoring(MonitoringError),
-    
+
     // Recovery errors
     Recovery(RecoveryError),
-    
+
     // Circuit breaker errors
     CircuitBreaker(CircuitBreakerError),
-    
+
     // Generic errors
     Generic(String),
 }
@@ -83,7 +83,7 @@ impl ResponseError for RelayError {
                     "error": "Internal server error",
                     "message": msg,
                     "timestamp": chrono::Utc::now().to_rfc3339(),
-                })
+                }),
             ),
         };
 
@@ -142,31 +142,40 @@ impl fmt::Display for RecoveryError {
 impl RecoveryError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
         let (status_code, error_type) = match self {
-            RecoveryError::RetryExhausted(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "RETRY_EXHAUSTED")
-            }
-            RecoveryError::FallbackFailed(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "FALLBACK_FAILED")
-            }
-            RecoveryError::CircuitBreakerOpen(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "CIRCUIT_BREAKER_OPEN")
-            }
-            RecoveryError::RecoveryTimeout(_) => {
-                (actix_web::http::StatusCode::REQUEST_TIMEOUT, "RECOVERY_TIMEOUT")
-            }
-            RecoveryError::PartialRecovery(_) => {
-                (actix_web::http::StatusCode::PARTIAL_CONTENT, "PARTIAL_RECOVERY")
-            }
-            RecoveryError::DegradedMode(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "DEGRADED_MODE")
-            }
+            RecoveryError::RetryExhausted(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "RETRY_EXHAUSTED",
+            ),
+            RecoveryError::FallbackFailed(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "FALLBACK_FAILED",
+            ),
+            RecoveryError::CircuitBreakerOpen(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "CIRCUIT_BREAKER_OPEN",
+            ),
+            RecoveryError::RecoveryTimeout(_) => (
+                actix_web::http::StatusCode::REQUEST_TIMEOUT,
+                "RECOVERY_TIMEOUT",
+            ),
+            RecoveryError::PartialRecovery(_) => (
+                actix_web::http::StatusCode::PARTIAL_CONTENT,
+                "PARTIAL_RECOVERY",
+            ),
+            RecoveryError::DegradedMode(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "DEGRADED_MODE",
+            ),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -193,25 +202,32 @@ impl fmt::Display for CircuitBreakerError {
 impl CircuitBreakerError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
         let (status_code, error_type) = match self {
-            CircuitBreakerError::Open(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "CIRCUIT_BREAKER_OPEN")
-            }
-            CircuitBreakerError::HalfOpen(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "CIRCUIT_BREAKER_HALF_OPEN")
-            }
-            CircuitBreakerError::ThresholdExceeded(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "THRESHOLD_EXCEEDED")
-            }
-            CircuitBreakerError::Timeout(_) => {
-                (actix_web::http::StatusCode::REQUEST_TIMEOUT, "CIRCUIT_BREAKER_TIMEOUT")
-            }
+            CircuitBreakerError::Open(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "CIRCUIT_BREAKER_OPEN",
+            ),
+            CircuitBreakerError::HalfOpen(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "CIRCUIT_BREAKER_HALF_OPEN",
+            ),
+            CircuitBreakerError::ThresholdExceeded(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "THRESHOLD_EXCEEDED",
+            ),
+            CircuitBreakerError::Timeout(_) => (
+                actix_web::http::StatusCode::REQUEST_TIMEOUT,
+                "CIRCUIT_BREAKER_TIMEOUT",
+            ),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -240,7 +256,9 @@ impl fmt::Display for BlockchainError {
             BlockchainError::InvalidChainId(id) => write!(f, "Invalid chain ID: {id}"),
             BlockchainError::UnsupportedChain(id) => write!(f, "Unsupported chain: {id}"),
             BlockchainError::InvalidAddress(addr) => write!(f, "Invalid address: {addr}"),
-            BlockchainError::InvalidTransactionHash(hash) => write!(f, "Invalid transaction hash: {hash}"),
+            BlockchainError::InvalidTransactionHash(hash) => {
+                write!(f, "Invalid transaction hash: {hash}")
+            }
             BlockchainError::TransactionFailed(msg) => write!(f, "Transaction failed: {msg}"),
             BlockchainError::NetworkError(msg) => write!(f, "Network error: {msg}"),
             BlockchainError::RPCError(msg) => write!(f, "RPC error: {msg}"),
@@ -248,7 +266,9 @@ impl fmt::Display for BlockchainError {
             BlockchainError::NonceError(msg) => write!(f, "Nonce error: {msg}"),
             BlockchainError::BalanceInsufficient(msg) => write!(f, "Insufficient balance: {msg}"),
             BlockchainError::ContractError(msg) => write!(f, "Contract error: {msg}"),
-            BlockchainError::ProviderNotFound(chain_id) => write!(f, "Provider not found for chain: {chain_id}"),
+            BlockchainError::ProviderNotFound(chain_id) => {
+                write!(f, "Provider not found for chain: {chain_id}")
+            }
             BlockchainError::RetryableError(msg) => write!(f, "Retryable error: {msg}"),
             BlockchainError::NonRetryableError(msg) => write!(f, "Non-retryable error: {msg}"),
         }
@@ -264,29 +284,39 @@ impl BlockchainError {
             BlockchainError::InvalidAddress(_) | BlockchainError::InvalidTransactionHash(_) => {
                 (actix_web::http::StatusCode::BAD_REQUEST, "INVALID_INPUT")
             }
-            BlockchainError::TransactionFailed(_) | BlockchainError::NetworkError(_) | BlockchainError::RPCError(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "BLOCKCHAIN_ERROR")
-            }
-            BlockchainError::BalanceInsufficient(_) => {
-                (actix_web::http::StatusCode::BAD_REQUEST, "INSUFFICIENT_BALANCE")
-            }
-            BlockchainError::RetryableError(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "RETRYABLE_ERROR")
-            }
-            BlockchainError::NonRetryableError(_) => {
-                (actix_web::http::StatusCode::BAD_REQUEST, "NON_RETRYABLE_ERROR")
-            }
-            _ => (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, "BLOCKCHAIN_ERROR"),
+            BlockchainError::TransactionFailed(_)
+            | BlockchainError::NetworkError(_)
+            | BlockchainError::RPCError(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "BLOCKCHAIN_ERROR",
+            ),
+            BlockchainError::BalanceInsufficient(_) => (
+                actix_web::http::StatusCode::BAD_REQUEST,
+                "INSUFFICIENT_BALANCE",
+            ),
+            BlockchainError::RetryableError(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "RETRYABLE_ERROR",
+            ),
+            BlockchainError::NonRetryableError(_) => (
+                actix_web::http::StatusCode::BAD_REQUEST,
+                "NON_RETRYABLE_ERROR",
+            ),
+            _ => (
+                actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
+                "BLOCKCHAIN_ERROR",
+            ),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
-
-
 }
 
 // Validation Errors
@@ -332,9 +362,13 @@ impl fmt::Display for ValidationError {
             ValidationError::InvalidGasPrice(price) => write!(f, "Invalid gas price: {price}"),
             ValidationError::PayloadTooLarge(size) => write!(f, "Payload too large: {size} bytes"),
             ValidationError::PayloadTooSmall(size) => write!(f, "Payload too small: {size} bytes"),
-            ValidationError::InvalidContentType(content_type) => write!(f, "Invalid content type: {content_type}"),
+            ValidationError::InvalidContentType(content_type) => {
+                write!(f, "Invalid content type: {content_type}")
+            }
             ValidationError::XSSAttempt(msg) => write!(f, "XSS attempt detected: {msg}"),
-            ValidationError::SQLInjectionAttempt(msg) => write!(f, "SQL injection attempt detected: {msg}"),
+            ValidationError::SQLInjectionAttempt(msg) => {
+                write!(f, "SQL injection attempt detected: {msg}")
+            }
         }
     }
 }
@@ -345,17 +379,21 @@ impl ValidationError {
             ValidationError::XSSAttempt(_) | ValidationError::SQLInjectionAttempt(_) => {
                 (actix_web::http::StatusCode::FORBIDDEN, "SECURITY_VIOLATION")
             }
-            ValidationError::PayloadTooLarge(_) | ValidationError::PayloadTooSmall(_) => {
-                (actix_web::http::StatusCode::PAYLOAD_TOO_LARGE, "PAYLOAD_ERROR")
-            }
+            ValidationError::PayloadTooLarge(_) | ValidationError::PayloadTooSmall(_) => (
+                actix_web::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "PAYLOAD_ERROR",
+            ),
             _ => (actix_web::http::StatusCode::BAD_REQUEST, "VALIDATION_ERROR"),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -402,17 +440,24 @@ impl StorageError {
             StorageError::PermissionDenied(_) => {
                 (actix_web::http::StatusCode::FORBIDDEN, "PERMISSION_DENIED")
             }
-            StorageError::StorageFull(_) => {
-                (actix_web::http::StatusCode::SERVICE_UNAVAILABLE, "STORAGE_FULL")
-            }
-            _ => (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, "STORAGE_ERROR"),
+            StorageError::StorageFull(_) => (
+                actix_web::http::StatusCode::SERVICE_UNAVAILABLE,
+                "STORAGE_FULL",
+            ),
+            _ => (
+                actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
+                "STORAGE_ERROR",
+            ),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -463,11 +508,14 @@ impl APIError {
             APIError::GatewayTimeout(_) => actix_web::http::StatusCode::GATEWAY_TIMEOUT,
         };
 
-        (status_code, serde_json::json!({
-            "error": "API_ERROR",
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": "API_ERROR",
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -488,26 +536,35 @@ pub enum ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConfigError::MissingEnvironmentVariable(var) => write!(f, "Missing environment variable: {var}"),
+            ConfigError::MissingEnvironmentVariable(var) => {
+                write!(f, "Missing environment variable: {var}")
+            }
             ConfigError::InvalidConfiguration(msg) => write!(f, "Invalid configuration: {msg}"),
             ConfigError::InvalidChainConfig(msg) => write!(f, "Invalid chain configuration: {msg}"),
             ConfigError::InvalidRPCUrl(url) => write!(f, "Invalid RPC URL: {url}"),
-            ConfigError::InvalidContractAddress(addr) => write!(f, "Invalid contract address: {addr}"),
+            ConfigError::InvalidContractAddress(addr) => {
+                write!(f, "Invalid contract address: {addr}")
+            }
             ConfigError::InvalidPrivateKey(msg) => write!(f, "Invalid private key: {msg}"),
             ConfigError::InvalidPort(port) => write!(f, "Invalid port: {port}"),
             ConfigError::InvalidLogLevel(level) => write!(f, "Invalid log level: {level}"),
-            ConfigError::InvalidSecurityConfig(msg) => write!(f, "Invalid security configuration: {msg}"),
+            ConfigError::InvalidSecurityConfig(msg) => {
+                write!(f, "Invalid security configuration: {msg}")
+            }
         }
     }
 }
 
 impl ConfigError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
-        (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, serde_json::json!({
-            "error": "CONFIG_ERROR",
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({
+                "error": "CONFIG_ERROR",
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -558,17 +615,18 @@ impl SecurityError {
             SecurityError::RateLimitExceeded(_) => {
                 (actix_web::http::StatusCode::TOO_MANY_REQUESTS, "RATE_LIMIT")
             }
-            SecurityError::IPBlocked(_) => {
-                (actix_web::http::StatusCode::FORBIDDEN, "IP_BLOCKED")
-            }
+            SecurityError::IPBlocked(_) => (actix_web::http::StatusCode::FORBIDDEN, "IP_BLOCKED"),
             _ => (actix_web::http::StatusCode::FORBIDDEN, "SECURITY_VIOLATION"),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -590,7 +648,9 @@ impl fmt::Display for CompressionError {
             CompressionError::CompressionFailed(msg) => write!(f, "Compression failed: {msg}"),
             CompressionError::DecompressionFailed(msg) => write!(f, "Decompression failed: {msg}"),
             CompressionError::InvalidFormat(msg) => write!(f, "Invalid format: {msg}"),
-            CompressionError::UnsupportedAlgorithm(algo) => write!(f, "Unsupported algorithm: {algo}"),
+            CompressionError::UnsupportedAlgorithm(algo) => {
+                write!(f, "Unsupported algorithm: {algo}")
+            }
             CompressionError::DataCorrupted(msg) => write!(f, "Data corrupted: {msg}"),
             CompressionError::MemoryError(msg) => write!(f, "Memory error: {msg}"),
             CompressionError::InvalidPayload(msg) => write!(f, "Invalid payload: {msg}"),
@@ -600,11 +660,14 @@ impl fmt::Display for CompressionError {
 
 impl CompressionError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
-        (actix_web::http::StatusCode::BAD_REQUEST, serde_json::json!({
-            "error": "COMPRESSION_ERROR",
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            actix_web::http::StatusCode::BAD_REQUEST,
+            serde_json::json!({
+                "error": "COMPRESSION_ERROR",
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -639,23 +702,28 @@ impl fmt::Display for AuthError {
 impl AuthError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
         let (status_code, error_type) = match self {
-            AuthError::InvalidCredentials(_) | AuthError::UserNotFound(_) => {
-                (actix_web::http::StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS")
-            }
+            AuthError::InvalidCredentials(_) | AuthError::UserNotFound(_) => (
+                actix_web::http::StatusCode::UNAUTHORIZED,
+                "INVALID_CREDENTIALS",
+            ),
             AuthError::AccountLocked(_) => {
                 (actix_web::http::StatusCode::FORBIDDEN, "ACCOUNT_LOCKED")
             }
-            AuthError::TooManyAttempts(_) => {
-                (actix_web::http::StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS")
-            }
+            AuthError::TooManyAttempts(_) => (
+                actix_web::http::StatusCode::TOO_MANY_REQUESTS,
+                "TOO_MANY_ATTEMPTS",
+            ),
             _ => (actix_web::http::StatusCode::UNAUTHORIZED, "AUTH_ERROR"),
         };
 
-        (status_code, serde_json::json!({
-            "error": error_type,
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            status_code,
+            serde_json::json!({
+                "error": error_type,
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
 
@@ -685,11 +753,13 @@ impl fmt::Display for MonitoringError {
 
 impl MonitoringError {
     pub fn to_http_response(&self) -> (actix_web::http::StatusCode, serde_json::Value) {
-        (actix_web::http::StatusCode::INTERNAL_SERVER_ERROR, serde_json::json!({
-            "error": "MONITORING_ERROR",
-            "message": self.to_string(),
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }))
+        (
+            actix_web::http::StatusCode::INTERNAL_SERVER_ERROR,
+            serde_json::json!({
+                "error": "MONITORING_ERROR",
+                "message": self.to_string(),
+                "timestamp": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
     }
 }
-

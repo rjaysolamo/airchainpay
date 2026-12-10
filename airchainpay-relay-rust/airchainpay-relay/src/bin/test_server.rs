@@ -1,4 +1,4 @@
-use actix_web::{App, HttpServer, web, HttpResponse, Responder, get, post};
+use actix_web::{get, post, web, App, HttpResponse, HttpServer, Responder};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -32,13 +32,9 @@ async fn send_tx(req: web::Json<SendTxRequest>) -> impl Responder {
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     println!("Starting test server on port 4000...");
-    
-    HttpServer::new(|| {
-        App::new()
-            .service(health)
-            .service(send_tx)
-    })
-    .bind(("0.0.0.0", 4000))?
-    .run()
-    .await
-} 
+
+    HttpServer::new(|| App::new().service(health).service(send_tx))
+        .bind(("0.0.0.0", 4000))?
+        .run()
+        .await
+}

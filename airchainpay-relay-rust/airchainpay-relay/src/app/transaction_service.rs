@@ -1,13 +1,13 @@
 use crate::infrastructure::blockchain::manager::BlockchainManager;
 use crate::infrastructure::storage::file_storage::Storage;
 use anyhow::Result;
-use std::sync::Arc;
-use tokio::sync::{RwLock, Mutex};
-use tokio::time::{Duration};
-use std::collections::{HashMap, VecDeque};
-use std::cmp::Ordering;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use tokio::sync::{Mutex, RwLock};
+use tokio::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TransactionPriority {
@@ -186,7 +186,10 @@ impl TransactionProcessor {
     pub async fn enqueue_transaction(&self, tx: QueuedTransaction) -> Result<()> {
         let mut queue_guard = self.queue.lock().await;
         if queue_guard.queue.len() >= self.config.max_queue_size {
-            return Err(anyhow::anyhow!("Transaction queue is full (max: {})", self.config.max_queue_size));
+            return Err(anyhow::anyhow!(
+                "Transaction queue is full (max: {})",
+                self.config.max_queue_size
+            ));
         }
         queue_guard.queue.push_back(tx);
         Ok(())
@@ -196,42 +199,83 @@ impl TransactionProcessor {
         println!("{} is processing transaction: {:?}", worker_name, tx);
         let max_retries = 3;
         let mut attempt = 0;
-        let tx_id = tx.metadata.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let tx_id = tx
+            .metadata
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let mut last_err = None;
-        
+
         // Update status to processing
-        let _ = self.storage.update_transaction_status_with_error(&tx_id, "processing", None, None);
-        
+        let _ = self
+            .storage
+            .update_transaction_status_with_error(&tx_id, "processing", None, None);
+
         while attempt < max_retries {
             match self.blockchain_manager.send_transaction(&tx).await {
                 Ok(tx_hash) => {
-                    println!("{} successfully sent transaction: {:?}, hash: {}", worker_name, tx, tx_hash);
-                    let _ = self.storage.update_transaction_status_with_error(&tx_id, "completed", Some(format!("{:?}", tx_hash)), None);
+                    println!(
+                        "{} successfully sent transaction: {:?}, hash: {}",
+                        worker_name, tx, tx_hash
+                    );
+                    let _ = self.storage.update_transaction_status_with_error(
+                        &tx_id,
+                        "completed",
+                        Some(format!("{:?}", tx_hash)),
+                        None,
+                    );
                     return;
                 }
                 Err(e) => {
-                    println!("{} failed to send transaction (attempt {}): {:?}, error: {:?}", worker_name, attempt + 1, tx, e);
+                    println!(
+                        "{} failed to send transaction (attempt {}): {:?}, error: {:?}",
+                        worker_name,
+                        attempt + 1,
+                        tx,
+                        e
+                    );
                     last_err = Some(e);
                     attempt += 1;
-                    
+
                     // Update status to retrying if not the last attempt
                     if attempt < max_retries {
-                        let _ = self.storage.update_transaction_status_with_error(&tx_id, "retrying", None, Some(format!("Attempt {} failed: {}", attempt, last_err.as_ref().unwrap())));
+                        let _ = self.storage.update_transaction_status_with_error(
+                            &tx_id,
+                            "retrying",
+                            None,
+                            Some(format!(
+                                "Attempt {} failed: {}",
+                                attempt,
+                                last_err.as_ref().unwrap()
+                            )),
+                        );
                     }
-                    
+
                     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 }
             }
         }
-        
+
         // If we reach here, all attempts failed - provide detailed error information
         let error_details = match &last_err {
             Some(err) => format!("Failed after {} attempts. Last error: {}", max_retries, err),
-            None => format!("Failed after {} attempts. No error details available.", max_retries)
+            None => format!(
+                "Failed after {} attempts. No error details available.",
+                max_retries
+            ),
         };
-        
-        let _ = self.storage.update_transaction_status_with_error(&tx_id, "failed", None, Some(error_details.clone()));
-        println!("{} permanently failed to send transaction: {:?}, error: {}", worker_name, tx, error_details);
+
+        let _ = self.storage.update_transaction_status_with_error(
+            &tx_id,
+            "failed",
+            None,
+            Some(error_details.clone()),
+        );
+        println!(
+            "{} permanently failed to send transaction: {:?}, error: {}",
+            worker_name, tx, error_details
+        );
     }
 
     pub async fn start(&self) -> Result<()> {
@@ -258,7 +302,9 @@ impl TransactionProcessor {
                         queue_guard.pop()
                     };
                     if let Some(tx) = maybe_tx {
-                        processor.process_transaction(tx, &worker_name_for_task).await;
+                        processor
+                            .process_transaction(tx, &worker_name_for_task)
+                            .await;
                     } else {
                         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                     }
@@ -271,10 +317,6 @@ impl TransactionProcessor {
 
         Ok(())
     }
-
-
-
-    
 }
 
 impl Clone for TransactionProcessor {

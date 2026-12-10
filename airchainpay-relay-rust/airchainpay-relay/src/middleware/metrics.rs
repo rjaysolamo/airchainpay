@@ -1,15 +1,15 @@
+use crate::infrastructure::monitoring::manager::MonitoringManager;
+use actix_web::body::BoxBody;
 use actix_web::{
     dev::{Service, Transform},
     Error,
 };
-use std::task::{Context, Poll};
-use std::sync::Arc;
-use std::time::Instant;
-use futures_util::future::{LocalBoxFuture, Ready};
-use actix_web::body::BoxBody;
 use futures_util::future::ready;
-use crate::infrastructure::monitoring::manager::MonitoringManager;
+use futures_util::future::{LocalBoxFuture, Ready};
 use std::marker::PhantomData;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Instant;
 
 #[derive(Clone)]
 pub struct MetricsMiddleware {
@@ -24,7 +24,11 @@ impl MetricsMiddleware {
 
 impl<S> Transform<S, actix_web::dev::ServiceRequest> for MetricsMiddleware
 where
-    S: Service<actix_web::dev::ServiceRequest, Response = actix_web::dev::ServiceResponse<BoxBody>, Error = Error> + 'static,
+    S: Service<
+            actix_web::dev::ServiceRequest,
+            Response = actix_web::dev::ServiceResponse<BoxBody>,
+            Error = Error,
+        > + 'static,
     S::Future: 'static,
 {
     type Response = actix_web::dev::ServiceResponse<BoxBody>;
@@ -51,7 +55,11 @@ pub struct MetricsService<S> {
 
 impl<S> Service<actix_web::dev::ServiceRequest> for MetricsService<S>
 where
-    S: Service<actix_web::dev::ServiceRequest, Response = actix_web::dev::ServiceResponse<BoxBody>, Error = Error> + 'static,
+    S: Service<
+            actix_web::dev::ServiceRequest,
+            Response = actix_web::dev::ServiceResponse<BoxBody>,
+            Error = Error,
+        > + 'static,
     S::Future: 'static,
 {
     type Response = actix_web::dev::ServiceResponse<BoxBody>;
@@ -74,7 +82,11 @@ where
             // Record request details
             let path = req.path().to_string();
             let method = req.method().to_string();
-            let client_ip = req.connection_info().peer_addr().unwrap_or("unknown").to_string();
+            let client_ip = req
+                .connection_info()
+                .peer_addr()
+                .unwrap_or("unknown")
+                .to_string();
 
             // Call the inner service
             let fut = service.call(req);
@@ -83,33 +95,42 @@ where
             // Calculate response time
             let response_time = start_time.elapsed();
             let response_time_ms = response_time.as_millis() as f64;
-            monitoring_manager.record_response_time(response_time_ms).await;
+            monitoring_manager
+                .record_response_time(response_time_ms)
+                .await;
 
             match res {
                 Ok(res) => {
                     let status = res.status();
                     // Increment appropriate metrics based on status
                     if status.is_success() {
-                        monitoring_manager.increment_metric("requests_successful").await;
+                        monitoring_manager
+                            .increment_metric("requests_successful")
+                            .await;
                     } else {
                         monitoring_manager.increment_metric("requests_failed").await;
                     }
                     // Increment specific metrics based on path
                     if path.contains("/transaction") || path.contains("/submit") {
-                        monitoring_manager.increment_metric("transactions_received").await;
+                        monitoring_manager
+                            .increment_metric("transactions_received")
+                            .await;
                     }
                     if path.contains("/ble") {
                         monitoring_manager.increment_metric("ble_connections").await;
                     }
-                    if path.contains("/auth")
-                        && !status.is_success() {
-                            monitoring_manager.increment_metric("auth_failures").await;
-                        }
+                    if path.contains("/auth") && !status.is_success() {
+                        monitoring_manager.increment_metric("auth_failures").await;
+                    }
                     if path.contains("/compress") {
-                        monitoring_manager.increment_metric("compression_operations").await;
+                        monitoring_manager
+                            .increment_metric("compression_operations")
+                            .await;
                     }
                     if path.contains("/database") {
-                        monitoring_manager.increment_metric("database_operations").await;
+                        monitoring_manager
+                            .increment_metric("database_operations")
+                            .await;
                         if !status.is_success() {
                             monitoring_manager.increment_metric("database_errors").await;
                         }

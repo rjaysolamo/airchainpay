@@ -1,21 +1,21 @@
 //! FFI bindings for the wallet core
-//! 
+//!
 //! This module provides C-compatible function bindings for the wallet core.
 //! All functions are designed to be safe and handle errors gracefully.
-//! 
+//!
 //! SECURITY: This module implements hardened FFI boundaries with:
 //! - No raw string exposure of private keys
 //! - Secure memory management with zeroization
 //! - Input validation and sanitization
 //! - Error handling that doesn't leak sensitive information
 
+use crate::domain::Wallet;
+use crate::shared::error::WalletError;
+use crate::shared::types::Network;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
 use std::sync::OnceLock;
-use crate::domain::Wallet;
-use crate::shared::types::Network;
-use crate::shared::error::WalletError;
 
 /// Secure FFI result wrapper
 #[repr(C)]
@@ -78,7 +78,9 @@ fn validate_input(input: *const c_char, max_length: usize) -> Result<String, Wal
         .collect::<String>();
 
     if sanitized != input_str {
-        return Err(WalletError::validation("Input contains invalid characters".to_string()));
+        return Err(WalletError::validation(
+            "Input contains invalid characters".to_string(),
+        ));
     }
 
     Ok(sanitized)
@@ -158,10 +160,7 @@ fn ffi_runtime() -> Option<&'static tokio::runtime::Runtime> {
 
 /// Create a new wallet with secure key management
 #[no_mangle]
-pub extern "C" fn wallet_core_create_wallet(
-    name: *const c_char,
-    network: i32,
-) -> SecureResult {
+pub extern "C" fn wallet_core_create_wallet(name: *const c_char, network: i32) -> SecureResult {
     // Validate inputs
     // Wallet names may contain spaces, so use the free-text validator.
     let name_str = match validate_text_input(name, 50) {
@@ -179,57 +178,50 @@ pub extern "C" fn wallet_core_create_wallet(
         Ok(storage) => storage,
         Err(_) => return SecureResult::error(3), // Storage initialization failed
     };
-    
+
     let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-    
+
     // Generate a unique key ID for this wallet
     let key_id = format!("wallet_key_{}", uuid::Uuid::new_v4());
-    
+
     // Generate private key securely
     let private_key = match key_manager.generate_private_key(&key_id) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(4), // Key generation failed
     };
-    
+
     // Get public key without loading private key into memory
     let public_key = match key_manager.get_public_key(&private_key) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(5), // Public key generation failed
     };
-    
+
     // Get address from public key
     let address = match key_manager.get_address(&public_key) {
         Ok(addr) => addr,
         Err(_) => return SecureResult::error(6), // Address generation failed
     };
-    
+
     // Create wallet (no private key stored in wallet struct)
-    let wallet = match Wallet::new(
-        name_str,
-        address,
-        public_key,
-        network_enum,
-    ) {
+    let wallet = match Wallet::new(name_str, address, public_key, network_enum) {
         Ok(w) => w,
         Err(_) => return SecureResult::error(7), // Wallet creation failed
     };
-    
+
     // Convert to safe WalletInfo for serialization
     let wallet_info = wallet.to_wallet_info();
-    
+
     let wallet_json = match serde_json::to_string(&wallet_info) {
         Ok(json) => json,
         Err(_) => return SecureResult::error(8), // Serialization failed
     };
-    
+
     SecureResult::success(wallet_json)
 }
 
 /// Import wallet from seed phrase with secure key management
 #[no_mangle]
-pub extern "C" fn wallet_core_import_wallet(
-    seed_phrase: *const c_char,
-) -> SecureResult {
+pub extern "C" fn wallet_core_import_wallet(seed_phrase: *const c_char) -> SecureResult {
     // Validate seed phrase input (BIP39 phrases contain spaces between words).
     let seed_phrase_raw = match validate_text_input(seed_phrase, 200) {
         Ok(s) => s,
@@ -250,30 +242,30 @@ pub extern "C" fn wallet_core_import_wallet(
         Ok(storage) => storage,
         Err(_) => return SecureResult::error(3), // Storage initialization failed
     };
-    
+
     let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-    
+
     // Generate a unique key ID for this wallet
     let key_id = format!("wallet_key_{}", uuid::Uuid::new_v4());
-    
+
     // Derive private key from seed phrase securely
     let private_key = match key_manager.derive_private_key_from_seed(&seed_phrase_str, &key_id) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(10), // Seed phrase derivation failed
     };
-    
+
     // Get public key without loading private key into memory
     let public_key = match key_manager.get_public_key(&private_key) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(5), // Public key generation failed
     };
-    
+
     // Get address from public key
     let address = match key_manager.get_address(&public_key) {
         Ok(addr) => addr,
         Err(_) => return SecureResult::error(6), // Address generation failed
     };
-    
+
     // Create wallet (no private key stored in wallet struct)
     let wallet = match Wallet::new(
         "Imported Wallet".to_string(),
@@ -284,15 +276,15 @@ pub extern "C" fn wallet_core_import_wallet(
         Ok(w) => w,
         Err(_) => return SecureResult::error(7), // Wallet creation failed
     };
-    
+
     // Convert to safe WalletInfo for serialization
     let wallet_info = wallet.to_wallet_info();
-    
+
     let wallet_json = match serde_json::to_string(&wallet_info) {
         Ok(json) => json,
         Err(_) => return SecureResult::error(8), // Serialization failed
     };
-    
+
     SecureResult::success(wallet_json)
 }
 
@@ -319,21 +311,21 @@ pub extern "C" fn wallet_core_sign_message(
         Ok(storage) => storage,
         Err(_) => return SecureResult::error(3), // Storage initialization failed
     };
-    
+
     let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-    
+
     // Get private key reference (does not load key into memory)
     let private_key = match key_manager.get_private_key(&wallet_id_str) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(11), // Private key not found
     };
-    
+
     // Sign message without loading private key into memory
     let signature = match key_manager.sign_message(&private_key, &message_str) {
         Ok(sig) => sig,
         Err(_) => return SecureResult::error(12), // Signing failed
     };
-    
+
     SecureResult::success(signature)
 }
 
@@ -351,10 +343,7 @@ pub extern "C" fn wallet_core_sign_message(
 /// stored key id — so every balance query failed with `WalletNotFound`. It also
 /// no longer spins up a new Tokio runtime per call.
 #[no_mangle]
-pub extern "C" fn wallet_core_get_balance(
-    address: *const c_char,
-    network: i32,
-) -> SecureResult {
+pub extern "C" fn wallet_core_get_balance(address: *const c_char, network: i32) -> SecureResult {
     // Validate the address. It is a public value (not a secret), so we accept
     // standard hex characters and then verify the canonical 0x + 40-hex shape.
     let address_str = match validate_input(address, 64) {
@@ -391,9 +380,7 @@ pub extern "C" fn wallet_core_get_balance(
 
 /// Validate a wallet's private key without exposing it
 #[no_mangle]
-pub extern "C" fn wallet_core_validate_wallet(
-    wallet_id: *const c_char,
-) -> SecureResult {
+pub extern "C" fn wallet_core_validate_wallet(wallet_id: *const c_char) -> SecureResult {
     // Validate input
     let wallet_id_str = match validate_input(wallet_id, 100) {
         Ok(s) => s,
@@ -405,30 +392,28 @@ pub extern "C" fn wallet_core_validate_wallet(
         Ok(storage) => storage,
         Err(_) => return SecureResult::error(3), // Storage initialization failed
     };
-    
+
     let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-    
+
     // Get private key reference
     let private_key = match key_manager.get_private_key(&wallet_id_str) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(11), // Private key not found
     };
-    
+
     // Validate the private key without exposing it
     let is_valid = match private_key.validate(&file_storage) {
         Ok(valid) => valid,
         Err(_) => return SecureResult::error(13), // Validation failed
     };
-    
+
     let result = if is_valid { "true" } else { "false" };
     SecureResult::success(result.to_string())
 }
 
 /// Delete a wallet and its associated private key
 #[no_mangle]
-pub extern "C" fn wallet_core_delete_wallet(
-    wallet_id: *const c_char,
-) -> SecureResult {
+pub extern "C" fn wallet_core_delete_wallet(wallet_id: *const c_char) -> SecureResult {
     // Validate input
     let wallet_id_str = match validate_input(wallet_id, 100) {
         Ok(s) => s,
@@ -440,20 +425,20 @@ pub extern "C" fn wallet_core_delete_wallet(
         Ok(storage) => storage,
         Err(_) => return SecureResult::error(3), // Storage initialization failed
     };
-    
+
     let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-    
+
     // Get private key reference
     let private_key = match key_manager.get_private_key(&wallet_id_str) {
         Ok(pk) => pk,
         Err(_) => return SecureResult::error(11), // Private key not found
     };
-    
+
     // Delete the private key from secure storage
     if let Err(_) = private_key.delete(&file_storage) {
         return SecureResult::error(14); // Deletion failed
     };
-    
+
     SecureResult::success("deleted".to_string())
 }
 
@@ -491,7 +476,10 @@ mod tests {
         assert!(matches!(validate_network(1114), Ok(Network::CoreTestnet)));
         assert!(matches!(validate_network(84532), Ok(Network::BaseSepolia)));
         assert!(matches!(validate_network(4202), Ok(Network::LiskSepolia)));
-        assert!(matches!(validate_network(17000), Ok(Network::EthereumHolesky)));
+        assert!(matches!(
+            validate_network(17000),
+            Ok(Network::EthereumHolesky)
+        ));
     }
 
     #[test]
@@ -507,6 +495,9 @@ mod tests {
     fn ffi_runtime_is_shared_across_calls() {
         let a = ffi_runtime().expect("runtime should initialize");
         let b = ffi_runtime().expect("runtime should be reused");
-        assert!(std::ptr::eq(a, b), "ffi_runtime must return the same shared instance");
+        assert!(
+            std::ptr::eq(a, b),
+            "ffi_runtime must return the same shared instance"
+        );
     }
 }

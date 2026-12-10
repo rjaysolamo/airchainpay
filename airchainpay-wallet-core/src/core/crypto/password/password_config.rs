@@ -33,4 +33,4 @@ mod tests {
         assert_eq!(config.memory_cost, 65536);
         assert_eq!(config.parallelism, 4);
     }
-} 
+}

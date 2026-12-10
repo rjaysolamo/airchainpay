@@ -1,9 +1,9 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
-use chrono::{DateTime, Utc};
 use std::time::Duration;
+use tokio::sync::RwLock;
 use tokio::time::interval;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,7 +124,7 @@ impl MonitoringManager {
 
     async fn update_system_metrics_internal(system_metrics: &Arc<RwLock<SystemMetrics>>) {
         let mut metrics = system_metrics.write().await;
-        
+
         // Update memory usage
         let mut memory_info = sysinfo::System::new_all();
         memory_info.refresh_all();
@@ -203,11 +203,9 @@ impl MonitoringManager {
         ]
     }
 
-
-
     pub async fn increment_metric(&self, metric_name: &str) {
         let mut metrics = self.metrics.write().await;
-        
+
         match metric_name {
             "transactions_received" => metrics.transactions_received += 1,
             "transactions_processed" => metrics.transactions_processed += 1,
@@ -235,10 +233,10 @@ impl MonitoringManager {
             "blockchain_timeouts" => metrics.blockchain_timeouts += 1,
             _ => println!("Unknown metric: {metric_name}"),
         }
-        
+
         // Update uptime
         metrics.uptime_seconds = (Utc::now() - self.start_time).num_seconds() as f64;
-        
+
         // Check alert rules
         self.check_alert_rules().await;
     }
@@ -246,18 +244,17 @@ impl MonitoringManager {
     pub async fn record_response_time(&self, response_time_ms: f64) {
         let mut response_times = self.response_times.write().await;
         response_times.push(response_time_ms);
-        
+
         // Keep only last 1000 response times to prevent memory bloat
         if response_times.len() > 1000 {
             response_times.remove(0);
         }
-        
+
         // Update average response time
         let mut metrics = self.metrics.write().await;
-        metrics.response_time_avg_ms = response_times.iter().sum::<f64>() / response_times.len() as f64;
+        metrics.response_time_avg_ms =
+            response_times.iter().sum::<f64>() / response_times.len() as f64;
     }
-
-
 
     pub async fn get_system_metrics(&self) -> SystemMetrics {
         self.system_metrics.read().await.clone()
@@ -266,29 +263,32 @@ impl MonitoringManager {
     async fn check_alert_rules(&self) {
         let metrics = self.metrics.read().await;
         let alert_rules = self.alert_rules.read().await;
-        
+
         for rule in alert_rules.iter() {
             if !rule.enabled {
                 continue;
             }
-            
+
             let triggered = match rule.condition.as_str() {
                 "transactions_failed / transactions_received > 0.1" => {
                     if metrics.transactions_received > 0 {
-                        (metrics.transactions_failed as f64 / metrics.transactions_received as f64) > rule.threshold
+                        (metrics.transactions_failed as f64 / metrics.transactions_received as f64)
+                            > rule.threshold
                     } else {
                         false
                     }
                 }
                 "rpc_errors > 100" => metrics.rpc_errors as f64 > rule.threshold,
                 "auth_failures > 50" => metrics.auth_failures as f64 > rule.threshold,
-                "memory_usage_bytes > 1073741824" => metrics.memory_usage_bytes as f64 > rule.threshold,
+                "memory_usage_bytes > 1073741824" => {
+                    metrics.memory_usage_bytes as f64 > rule.threshold
+                }
                 "response_time_avg_ms > 5000" => metrics.response_time_avg_ms > rule.threshold,
                 "rate_limit_hits > 1000" => metrics.rate_limit_hits as f64 > rule.threshold,
                 "database_errors > 50" => metrics.database_errors as f64 > rule.threshold,
                 _ => false,
             };
-            
+
             if triggered {
                 self.create_alert(rule, &metrics).await;
             }
@@ -307,13 +307,13 @@ impl MonitoringManager {
                 .map(|v| serde_json::from_value(v).unwrap_or_default())
                 .unwrap_or_default(),
         };
-        
+
         let mut alerts = self.alerts.write().await;
         alerts.push(alert.clone());
-        
+
         // Log the alert
         println!("Alert triggered: {} - {}", rule.name, alert.message);
-        
+
         // Send notification (in production, this would send to Slack, email, etc.)
         self.send_notification(&alert).await;
     }
@@ -339,63 +339,92 @@ impl MonitoringManager {
 
     pub async fn get_alerts(&self, limit: usize) -> Vec<Alert> {
         let alerts = self.alerts.read().await;
-        alerts.iter()
-            .rev()
-            .take(limit)
-            .cloned()
-            .collect()
+        alerts.iter().rev().take(limit).cloned().collect()
     }
 
     pub async fn resolve_alert(&self, alert_id: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut alerts = self.alerts.write().await;
-        
+
         if let Some(alert) = alerts.iter_mut().find(|a| a.id == alert_id) {
             alert.resolved = true;
             println!("Alert resolved: {alert_id}");
         }
-        
+
         Ok(())
     }
-
-
-
-
-
-
-
-
 
     pub async fn get_health_status(&self) -> HashMap<String, serde_json::Value> {
         let metrics = self.metrics.read().await;
         let alerts = self.alerts.read().await;
-        
+
         let mut health = HashMap::new();
-        
+
         // Overall status
-        let critical_alerts = alerts.iter()
+        let critical_alerts = alerts
+            .iter()
             .filter(|a| !a.resolved && matches!(a.severity, AlertSeverity::Critical))
             .count();
-        
+
         let status = if critical_alerts > 0 {
             "unhealthy"
         } else {
             "healthy"
         };
-        
-        health.insert("status".to_string(), serde_json::Value::String(status.to_string()));
-        health.insert("uptime_seconds".to_string(), serde_json::Value::Number(serde_json::Number::from_f64(metrics.uptime_seconds).unwrap()));
-        health.insert("memory_usage_bytes".to_string(), serde_json::Value::Number(serde_json::Number::from(metrics.memory_usage_bytes)));
-        health.insert("cpu_usage_percent".to_string(), serde_json::Value::Number(serde_json::Number::from_f64(metrics.cpu_usage_percent).unwrap()));
-        health.insert("active_alerts".to_string(), serde_json::Value::Number(serde_json::Number::from(alerts.iter().filter(|a| !a.resolved).count() as u64)));
-        
+
+        health.insert(
+            "status".to_string(),
+            serde_json::Value::String(status.to_string()),
+        );
+        health.insert(
+            "uptime_seconds".to_string(),
+            serde_json::Value::Number(
+                serde_json::Number::from_f64(metrics.uptime_seconds).unwrap(),
+            ),
+        );
+        health.insert(
+            "memory_usage_bytes".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(metrics.memory_usage_bytes)),
+        );
+        health.insert(
+            "cpu_usage_percent".to_string(),
+            serde_json::Value::Number(
+                serde_json::Number::from_f64(metrics.cpu_usage_percent).unwrap(),
+            ),
+        );
+        health.insert(
+            "active_alerts".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(
+                alerts.iter().filter(|a| !a.resolved).count() as u64,
+            )),
+        );
+
         // Transaction metrics
         let mut tx_metrics = HashMap::new();
-        tx_metrics.insert("received".to_string(), serde_json::Value::Number(serde_json::Number::from(metrics.transactions_received)));
-        tx_metrics.insert("processed".to_string(), serde_json::Value::Number(serde_json::Number::from(metrics.transactions_processed)));
-        tx_metrics.insert("failed".to_string(), serde_json::Value::Number(serde_json::Number::from(metrics.transactions_failed)));
-        tx_metrics.insert("broadcasted".to_string(), serde_json::Value::Number(serde_json::Number::from(metrics.transactions_broadcasted)));
-        health.insert("transactions".to_string(), serde_json::Value::Object(tx_metrics.into_iter().collect::<serde_json::Map<String, serde_json::Value>>()));
-        
+        tx_metrics.insert(
+            "received".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(metrics.transactions_received)),
+        );
+        tx_metrics.insert(
+            "processed".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(metrics.transactions_processed)),
+        );
+        tx_metrics.insert(
+            "failed".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(metrics.transactions_failed)),
+        );
+        tx_metrics.insert(
+            "broadcasted".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(metrics.transactions_broadcasted)),
+        );
+        health.insert(
+            "transactions".to_string(),
+            serde_json::Value::Object(
+                tx_metrics
+                    .into_iter()
+                    .collect::<serde_json::Map<String, serde_json::Value>>(),
+            ),
+        );
+
         health
     }
 }
@@ -463,4 +492,4 @@ impl std::fmt::Display for AlertSeverity {
             AlertSeverity::Critical => write!(f, "CRITICAL"),
         }
     }
-} 
+}

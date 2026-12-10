@@ -62,7 +62,12 @@ pub struct IncomingOfflineTx {
 }
 
 impl IncomingOfflineTx {
-    pub fn new(chain_id: u64, sender: impl Into<String>, logical_nonce: u64, signed_tx: impl Into<String>) -> Self {
+    pub fn new(
+        chain_id: u64,
+        sender: impl Into<String>,
+        logical_nonce: u64,
+        signed_tx: impl Into<String>,
+    ) -> Self {
         Self {
             chain_id,
             sender: sender.into(),
@@ -100,10 +105,7 @@ pub trait NonceOracle: Send + Sync {
 
 /// Abstraction over broadcasting a released raw transaction to the chain.
 pub trait Broadcaster: Send + Sync {
-    fn broadcast(
-        &self,
-        tx: &QuarantinedTx,
-    ) -> impl Future<Output = Result<String, String>> + Send;
+    fn broadcast(&self, tx: &QuarantinedTx) -> impl Future<Output = Result<String, String>> + Send;
 }
 
 /// A quarantined (future-nonce) transaction awaiting gap resolution.
@@ -141,7 +143,12 @@ pub trait QuarantineStore: Send + Sync {
     /// Remove and return the contiguous run of transactions starting at
     /// `expected_nonce` (i.e. `expected, expected+1, ...`) for a sender, stopping
     /// at the first missing nonce. Returned in strict ascending order.
-    fn take_contiguous(&self, chain_id: u64, sender: &str, expected_nonce: u64) -> Vec<QuarantinedTx>;
+    fn take_contiguous(
+        &self,
+        chain_id: u64,
+        sender: &str,
+        expected_nonce: u64,
+    ) -> Vec<QuarantinedTx>;
 
     /// Distinct `(chain_id, sender)` pairs that currently have quarantined items.
     fn tracked_senders(&self) -> Vec<(u64, String)>;
@@ -182,7 +189,12 @@ impl QuarantineStore for InMemoryQuarantineStore {
         guard.entry(key).or_default().insert(tx.logical_nonce, tx);
     }
 
-    fn take_contiguous(&self, chain_id: u64, sender: &str, expected_nonce: u64) -> Vec<QuarantinedTx> {
+    fn take_contiguous(
+        &self,
+        chain_id: u64,
+        sender: &str,
+        expected_nonce: u64,
+    ) -> Vec<QuarantinedTx> {
         let key = (chain_id, normalize_addr(sender));
         let mut guard = self.inner.lock().expect("quarantine store poisoned");
         let mut released = Vec::new();
@@ -355,7 +367,11 @@ where
     /// broadcast them strictly in ascending order. Stops at the first broadcast
     /// failure to preserve ordering (remaining popped entries are reported as
     /// `failed` and left dropped so a caller can decide to re-submit).
-    pub async fn resolve_sender(&self, chain_id: u64, sender: &str) -> Result<ResolveOutcome, String> {
+    pub async fn resolve_sender(
+        &self,
+        chain_id: u64,
+        sender: &str,
+    ) -> Result<ResolveOutcome, String> {
         let mut outcome = ResolveOutcome::default();
         let expected = self.oracle.next_logical_nonce(chain_id, sender).await?;
         let ready = self.store.take_contiguous(chain_id, sender, expected);
@@ -438,7 +454,10 @@ where
         manager: Arc<crate::infrastructure::blockchain::manager::BlockchainManager>,
         vault_for_chain: F,
     ) -> Self {
-        Self { manager, vault_for_chain }
+        Self {
+            manager,
+            vault_for_chain,
+        }
     }
 }
 
@@ -458,7 +477,9 @@ where
             .await
             .map_err(|e| e.to_string())?;
         // Logical nonces are small sequence counters; clamp defensively.
-        Ok(nonce.min(ethers::core::types::U256::from(u64::MAX)).as_u64())
+        Ok(nonce
+            .min(ethers::core::types::U256::from(u64::MAX))
+            .as_u64())
     }
 }
 
@@ -468,7 +489,9 @@ pub struct RawTxBroadcaster {
 }
 
 impl RawTxBroadcaster {
-    pub fn new(manager: Arc<crate::infrastructure::blockchain::manager::BlockchainManager>) -> Self {
+    pub fn new(
+        manager: Arc<crate::infrastructure::blockchain::manager::BlockchainManager>,
+    ) -> Self {
         Self { manager }
     }
 }
@@ -487,7 +510,6 @@ impl Broadcaster for RawTxBroadcaster {
 mod tests {
     use super::*;
     use std::sync::Mutex as StdMutex;
-
 
     const ALICE: &str = "0xAAaaAAaaAAaaAAaaAAaaAAaaAAaaAAaaAAaaAAaa";
     const BOB: &str = "0xBBbbBBbbBBbbBBbbBBbbBBbbBBbbBBbbBBbbBBbb";
@@ -514,10 +536,15 @@ mod tests {
     }
     impl MockOracle {
         fn new() -> Self {
-            Self { expected: StdMutex::new(HashMap::new()) }
+            Self {
+                expected: StdMutex::new(HashMap::new()),
+            }
         }
         fn set(&self, chain_id: u64, sender: &str, n: u64) {
-            self.expected.lock().unwrap().insert((chain_id, normalize_addr(sender)), n);
+            self.expected
+                .lock()
+                .unwrap()
+                .insert((chain_id, normalize_addr(sender)), n);
         }
     }
     impl NonceOracle for MockOracle {
@@ -538,7 +565,10 @@ mod tests {
     }
     impl MockBroadcaster {
         fn new() -> Self {
-            Self { sent: StdMutex::new(Vec::new()), fail_on: StdMutex::new(None) }
+            Self {
+                sent: StdMutex::new(Vec::new()),
+                fail_on: StdMutex::new(None),
+            }
         }
         fn sent(&self) -> Vec<u64> {
             self.sent.lock().unwrap().clone()
@@ -558,7 +588,10 @@ mod tests {
 
     #[test]
     fn validator_equal_is_ready() {
-        assert_eq!(SequenceValidator::decide(&tx(1), 1), SequenceDecision::ReadyToBroadcast);
+        assert_eq!(
+            SequenceValidator::decide(&tx(1), 1),
+            SequenceDecision::ReadyToBroadcast
+        );
     }
 
     #[test]
@@ -581,11 +614,17 @@ mod tests {
     fn validator_rejects_bad_input() {
         let mut bad = tx(1);
         bad.sender = "".into();
-        assert!(matches!(SequenceValidator::decide(&bad, 1), SequenceDecision::RejectInvalid { .. }));
+        assert!(matches!(
+            SequenceValidator::decide(&bad, 1),
+            SequenceDecision::RejectInvalid { .. }
+        ));
 
         let mut bad2 = tx(1);
         bad2.signed_tx = "nothex".into();
-        assert!(matches!(SequenceValidator::decide(&bad2, 1), SequenceDecision::RejectInvalid { .. }));
+        assert!(matches!(
+            SequenceValidator::decide(&bad2, 1),
+            SequenceDecision::RejectInvalid { .. }
+        ));
     }
 
     // ---- Store ----
@@ -600,7 +639,10 @@ mod tests {
         assert_eq!(store.len(), 3);
 
         let released = store.take_contiguous(1114, ALICE, 1);
-        assert_eq!(released.iter().map(|t| t.logical_nonce).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            released.iter().map(|t| t.logical_nonce).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
         assert_eq!(store.len(), 1); // 4 remains
     }
 
@@ -632,7 +674,10 @@ mod tests {
         store.insert(aged(2, ALICE, ChronoDuration::minutes(5))); // fresh
         let cutoff = Utc::now() - ChronoDuration::hours(24);
         let expired = store.purge_older_than(cutoff);
-        assert_eq!(expired.iter().map(|t| t.logical_nonce).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(
+            expired.iter().map(|t| t.logical_nonce).collect::<Vec<_>>(),
+            vec![1]
+        );
         assert_eq!(store.len(), 1);
     }
 
@@ -654,7 +699,10 @@ mod tests {
         assert_eq!(store.len(), 1);
 
         // In-order nonce (1) is ready and NOT stored here.
-        assert_eq!(resolver.admit(tx(1)).await.unwrap(), SequenceDecision::ReadyToBroadcast);
+        assert_eq!(
+            resolver.admit(tx(1)).await.unwrap(),
+            SequenceDecision::ReadyToBroadcast
+        );
         assert_eq!(store.len(), 1);
     }
 
@@ -670,7 +718,12 @@ mod tests {
         resolver_admit(&store, &oracle, &bc, tx(2)).await;
         assert_eq!(store.len(), 2);
 
-        let resolver = SequenceResolver::new(store.clone(), oracle.clone(), bc.clone(), SequenceConfig::default());
+        let resolver = SequenceResolver::new(
+            store.clone(),
+            oracle.clone(),
+            bc.clone(),
+            SequenceConfig::default(),
+        );
 
         // Gap at 1 still unfilled -> nothing releases.
         let out = resolver.resolve_sender(1114, ALICE).await.unwrap();
@@ -699,7 +752,8 @@ mod tests {
         }
         *bc.fail_on.lock().unwrap() = Some(6); // fail the middle one
 
-        let resolver = SequenceResolver::new(store.clone(), oracle, bc.clone(), SequenceConfig::default());
+        let resolver =
+            SequenceResolver::new(store.clone(), oracle, bc.clone(), SequenceConfig::default());
         let out = resolver.resolve_sender(1114, ALICE).await.unwrap();
         // 5 sent, 6 fails and halts the run; 7 must NOT be broadcast out of order.
         assert_eq!(out.broadcast, vec![5]);
@@ -714,7 +768,10 @@ mod tests {
         let bc = Arc::new(MockBroadcaster::new());
         oracle.set(1114, ALICE, 0);
         store.insert(aged(9, ALICE, ChronoDuration::hours(48))); // stale future nonce
-        let cfg = SequenceConfig { tick_interval: Duration::from_secs(1), quarantine_ttl: ChronoDuration::hours(24) };
+        let cfg = SequenceConfig {
+            tick_interval: Duration::from_secs(1),
+            quarantine_ttl: ChronoDuration::hours(24),
+        };
         let resolver = SequenceResolver::new(store.clone(), oracle, bc, cfg);
 
         let out = resolver.tick().await;
@@ -729,7 +786,12 @@ mod tests {
         bc: &Arc<MockBroadcaster>,
         incoming: IncomingOfflineTx,
     ) {
-        let resolver = SequenceResolver::new(store.clone(), oracle.clone(), bc.clone(), SequenceConfig::default());
+        let resolver = SequenceResolver::new(
+            store.clone(),
+            oracle.clone(),
+            bc.clone(),
+            SequenceConfig::default(),
+        );
         resolver.admit(incoming).await.unwrap();
     }
 }

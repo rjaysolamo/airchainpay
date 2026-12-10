@@ -282,9 +282,15 @@ mod tests {
     #[test]
     fn constant_time_eq_behaviour() {
         let cfg = base_config();
-        assert!(constant_time_eq(&cfg.api_key, "unit_test_api_key_abcdef1234567890"));
+        assert!(constant_time_eq(
+            &cfg.api_key,
+            "unit_test_api_key_abcdef1234567890"
+        ));
         assert!(!constant_time_eq(&cfg.api_key, "wrong"));
-        assert!(!constant_time_eq(&cfg.api_key, "unit_test_api_key_abcdef1234567891"));
+        assert!(!constant_time_eq(
+            &cfg.api_key,
+            "unit_test_api_key_abcdef1234567891"
+        ));
     }
 
     #[test]
@@ -328,7 +334,8 @@ mod tests {
 
         // A token signed with a different secret must not verify.
         assert!(
-            AuthManager::verify_jwt_token_with_secret(&operator_token, "a_different_secret").is_err()
+            AuthManager::verify_jwt_token_with_secret(&operator_token, "a_different_secret")
+                .is_err()
         );
     }
 }

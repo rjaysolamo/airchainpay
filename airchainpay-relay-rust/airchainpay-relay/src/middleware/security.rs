@@ -1,20 +1,20 @@
 #![allow(dead_code, unused_variables)]
+use actix_cors::Cors;
+use actix_web::body::BoxBody;
+use actix_web::http::{header, Method};
+use actix_web::middleware::{Compress, Logger};
 use actix_web::{
-    dev::{Service, Transform, ServiceRequest, ServiceResponse},
+    dev::{Service, ServiceRequest, ServiceResponse, Transform},
     Error, HttpResponse,
 };
-use std::sync::Arc;
-use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
-use actix_web::http::{header, Method};
-use futures_util::future::Ready;
-use actix_web::body::BoxBody;
-use std::pin::Pin;
-use std::future::Future;
-use actix_cors::Cors;
-use actix_web::middleware::{Compress, Logger};
 use futures_util::future::ready;
-use serde::{Serialize, Deserialize};
+use futures_util::future::Ready;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityConfig {
@@ -48,8 +48,14 @@ impl Default for SecurityConfig {
         security_headers.insert("X-Content-Type-Options".to_string(), "nosniff".to_string());
         security_headers.insert("X-Frame-Options".to_string(), "DENY".to_string());
         security_headers.insert("X-XSS-Protection".to_string(), "1; mode=block".to_string());
-        security_headers.insert("Referrer-Policy".to_string(), "strict-origin-when-cross-origin".to_string());
-        security_headers.insert("Permissions-Policy".to_string(), "geolocation=(), microphone=(), camera=()".to_string());
+        security_headers.insert(
+            "Referrer-Policy".to_string(),
+            "strict-origin-when-cross-origin".to_string(),
+        );
+        security_headers.insert(
+            "Permissions-Policy".to_string(),
+            "geolocation=(), microphone=(), camera=()".to_string(),
+        );
 
         Self {
             enable_cors: true,
@@ -62,8 +68,18 @@ impl Default for SecurityConfig {
             enable_referrer_policy: true,
             enable_permissions_policy: true,
             allowed_origins: vec!["*".to_string()],
-            allowed_methods: vec!["GET".to_string(), "POST".to_string(), "PUT".to_string(), "DELETE".to_string(), "OPTIONS".to_string()],
-            allowed_headers: vec!["Content-Type".to_string(), "Authorization".to_string(), "X-API-Key".to_string()],
+            allowed_methods: vec![
+                "GET".to_string(),
+                "POST".to_string(),
+                "PUT".to_string(),
+                "DELETE".to_string(),
+                "OPTIONS".to_string(),
+            ],
+            allowed_headers: vec![
+                "Content-Type".to_string(),
+                "Authorization".to_string(),
+                "X-API-Key".to_string(),
+            ],
             exposed_headers: vec![],
             max_age: 86400,
             credentials: true,
@@ -130,7 +146,10 @@ where
     type Error = Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>>>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -160,8 +179,9 @@ where
             if req.method() == Method::POST {
                 if let Some(content_type) = req.headers().get("content-type") {
                     let content_type_str = content_type.to_str().unwrap_or("");
-                    if !content_type_str.contains("application/json") && 
-                       !content_type_str.contains("application/x-www-form-urlencoded") {
+                    if !content_type_str.contains("application/json")
+                        && !content_type_str.contains("application/x-www-form-urlencoded")
+                    {
                         return Ok(req.into_response(
                             HttpResponse::BadRequest()
                                 .json(serde_json::json!({
@@ -175,8 +195,16 @@ where
             }
 
             // Check for suspicious patterns
-            let client_ip = req.connection_info().peer_addr().unwrap_or("unknown").to_string();
-            let user_agent = req.headers().get("user-agent").map(|h| h.to_str().unwrap_or("")).unwrap_or("");
+            let client_ip = req
+                .connection_info()
+                .peer_addr()
+                .unwrap_or("unknown")
+                .to_string();
+            let user_agent = req
+                .headers()
+                .get("user-agent")
+                .map(|h| h.to_str().unwrap_or(""))
+                .unwrap_or("");
             let path = req.path().to_string();
 
             // Log suspicious activity
@@ -191,17 +219,17 @@ where
                         event_type: "SUSPICIOUS_REQUEST".to_string(),
                         details: None,
                         severity: "HIGH".to_string(),
-                    }
+                    },
                 );
             }
 
             // Call the inner service
             let fut = service.call(req);
             let res = fut.await?;
-            
+
             // Apply security headers to response
             let res = Self::apply_security_headers_to_response(res, &security_config);
-            
+
             Ok(res.map_into_boxed_body())
         })
     }
@@ -222,17 +250,28 @@ impl<S> SecurityMiddlewareService<S> {
     fn is_suspicious_request(_ip: &str, user_agent: &str, path: &str) -> bool {
         // Check for suspicious patterns
         let suspicious_patterns = [
-            "sqlmap", "nikto", "nmap", "dirb", "gobuster",
-            "admin", "wp-admin", "phpmyadmin", "config",
-            "..", "~", ".env", ".git", ".svn"
+            "sqlmap",
+            "nikto",
+            "nmap",
+            "dirb",
+            "gobuster",
+            "admin",
+            "wp-admin",
+            "phpmyadmin",
+            "config",
+            "..",
+            "~",
+            ".env",
+            ".git",
+            ".svn",
         ];
 
         let user_agent_lower = user_agent.to_lowercase();
         let path_lower = path.to_lowercase();
 
-        suspicious_patterns.iter().any(|pattern| {
-            user_agent_lower.contains(pattern) || path_lower.contains(pattern)
-        })
+        suspicious_patterns
+            .iter()
+            .any(|pattern| user_agent_lower.contains(pattern) || path_lower.contains(pattern))
     }
 
     #[allow(dead_code)]
@@ -258,25 +297,32 @@ impl<S> SecurityMiddlewareService<S> {
     fn validate_input(input: &str) -> Result<(), String> {
         // Check for SQL injection patterns with word boundaries
         let sql_patterns = [
-            "SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE",
-            "UNION", "EXEC", "EXECUTE", "SCRIPT"
+            "SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "UNION", "EXEC", "EXECUTE",
+            "SCRIPT",
         ];
 
         let input_upper = input.to_uppercase();
         for pattern in &sql_patterns {
             // Use word boundaries to avoid false positives
             let pattern_with_boundaries = format!(" {} ", pattern);
-            if input_upper.contains(&pattern_with_boundaries) || 
-               input_upper.starts_with(pattern) || 
-               input_upper.ends_with(pattern) {
+            if input_upper.contains(&pattern_with_boundaries)
+                || input_upper.starts_with(pattern)
+                || input_upper.ends_with(pattern)
+            {
                 return Err(format!("SQL injection pattern detected: {pattern}"));
             }
         }
 
         // Check for XSS patterns
         let xss_patterns = [
-            "<script>", "javascript:", "onload=", "onerror=",
-            "onclick=", "onmouseover=", "eval(", "alert("
+            "<script>",
+            "javascript:",
+            "onload=",
+            "onerror=",
+            "onclick=",
+            "onmouseover=",
+            "eval(",
+            "alert(",
         ];
 
         let input_lower = input.to_lowercase();
@@ -319,7 +365,7 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_frame_options {
             headers.insert(
                 header::X_FRAME_OPTIONS,
-                header::HeaderValue::from_static("DENY")
+                header::HeaderValue::from_static("DENY"),
             );
         }
 
@@ -327,7 +373,7 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_content_type_options {
             headers.insert(
                 header::X_CONTENT_TYPE_OPTIONS,
-                header::HeaderValue::from_static("nosniff")
+                header::HeaderValue::from_static("nosniff"),
             );
         }
 
@@ -335,7 +381,7 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_xss_protection {
             headers.insert(
                 header::X_XSS_PROTECTION,
-                header::HeaderValue::from_static("1; mode=block")
+                header::HeaderValue::from_static("1; mode=block"),
             );
         }
 
@@ -343,7 +389,7 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_hsts {
             headers.insert(
                 header::STRICT_TRANSPORT_SECURITY,
-                header::HeaderValue::from_static("max-age=31536000; includeSubDomains")
+                header::HeaderValue::from_static("max-age=31536000; includeSubDomains"),
             );
         }
 
@@ -351,7 +397,7 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_referrer_policy {
             headers.insert(
                 header::REFERRER_POLICY,
-                header::HeaderValue::from_static("strict-origin-when-cross-origin")
+                header::HeaderValue::from_static("strict-origin-when-cross-origin"),
             );
         }
 
@@ -359,13 +405,15 @@ impl<S> SecurityMiddlewareService<S> {
         if config.enable_permissions_policy {
             headers.insert(
                 header::PERMISSIONS_POLICY,
-                header::HeaderValue::from_static("geolocation=(), microphone=(), camera=()")
+                header::HeaderValue::from_static("geolocation=(), microphone=(), camera=()"),
             );
         }
 
         // Custom security headers
         for (key, value) in &config.security_headers {
-            if let Ok(header_name) = header::HeaderName::from_lowercase(key.to_lowercase().as_bytes()) {
+            if let Ok(header_name) =
+                header::HeaderName::from_lowercase(key.to_lowercase().as_bytes())
+            {
                 if let Ok(header_value) = header::HeaderValue::from_str(value) {
                     headers.insert(header_name, header_value);
                 }
@@ -411,8 +459,13 @@ mod tests {
         assert!(SecurityMiddlewareService::<()>::validate_input("DROP TABLE users").is_err());
 
         // Test XSS
-        assert!(SecurityMiddlewareService::<()>::validate_input("<script>alert('xss')</script>").is_err());
-        assert!(SecurityMiddlewareService::<()>::validate_input("javascript:alert('xss')").is_err());
+        assert!(
+            SecurityMiddlewareService::<()>::validate_input("<script>alert('xss')</script>")
+                .is_err()
+        );
+        assert!(
+            SecurityMiddlewareService::<()>::validate_input("javascript:alert('xss')").is_err()
+        );
     }
 
     #[test]
@@ -590,7 +643,10 @@ where
     type Error = Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>>>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -623,7 +679,7 @@ where
                                 "error": "CSRF token missing or invalid",
                                 "message": "CSRF protection enabled"
                             }))
-                            .map_into_boxed_body()
+                            .map_into_boxed_body(),
                     ));
                 }
             } else {
@@ -633,7 +689,7 @@ where
                             "error": "CSRF token required",
                             "message": "CSRF protection enabled"
                         }))
-                        .map_into_boxed_body()
+                        .map_into_boxed_body(),
                 ));
             }
 
@@ -701,7 +757,10 @@ where
     type Error = Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>>>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -727,7 +786,7 @@ where
                                     "error": "Request entity too large",
                                     "maxSize": format!("{} bytes", max_size)
                                 }))
-                                .map_into_boxed_body()
+                                .map_into_boxed_body(),
                         ));
                     }
                 }

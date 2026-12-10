@@ -1,10 +1,10 @@
-use std::collections::HashMap;
 use ethers::{
-    core::types::{Address, Bytes, U256, H256, TxHash},
-    providers::{Http, Provider},
+    core::types::{Address, Bytes, TxHash, H256, U256},
     middleware::Middleware,
+    providers::{Http, Provider},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChainConfig {
     pub chain_id: u64,
@@ -69,22 +69,18 @@ pub struct NetworkStatus {
     pub network_details: HashMap<String, serde_json::Value>,
 }
 
-
-
-
-
-
-
-
-
-pub async fn send_transaction(signed_tx: Vec<u8>, rpc_url: &str) -> Result<TxHash, Box<dyn std::error::Error>> {
+pub async fn send_transaction(
+    signed_tx: Vec<u8>,
+    rpc_url: &str,
+) -> Result<TxHash, Box<dyn std::error::Error>> {
     let provider = Provider::<Http>::try_from(rpc_url)?;
-    
-    let pending_tx = provider.send_raw_transaction(Bytes::from(signed_tx)).await?;
-    
+
+    let pending_tx = provider
+        .send_raw_transaction(Bytes::from(signed_tx))
+        .await?;
+
     Ok(pending_tx.tx_hash())
 }
-
 
 pub fn validate_ethereum_address(address: &str) -> bool {
     address.parse::<Address>().is_ok()
@@ -118,23 +114,39 @@ mod tests {
     #[test]
     fn test_validate_ethereum_address() {
         // Valid addresses
-        assert!(validate_ethereum_address("0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6"));
-        assert!(validate_ethereum_address("0x0000000000000000000000000000000000000000"));
-        
+        assert!(validate_ethereum_address(
+            "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6"
+        ));
+        assert!(validate_ethereum_address(
+            "0x0000000000000000000000000000000000000000"
+        ));
+
         // Invalid addresses
-        assert!(!validate_ethereum_address("0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b")); // Too short
-        assert!(!validate_ethereum_address("0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8bG")); // Invalid character
+        assert!(!validate_ethereum_address(
+            "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b"
+        )); // Too short
+        assert!(!validate_ethereum_address(
+            "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8bG"
+        )); // Invalid character
     }
 
     #[test]
     fn test_validate_transaction_hash() {
         // Valid transaction hashes
-        assert!(validate_transaction_hash("0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"));
-        assert!(validate_transaction_hash("0x0000000000000000000000000000000000000000000000000000000000000000"));
-        
+        assert!(validate_transaction_hash(
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        ));
+        assert!(validate_transaction_hash(
+            "0x0000000000000000000000000000000000000000000000000000000000000000"
+        ));
+
         // Invalid transaction hashes
-        assert!(!validate_transaction_hash("0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcde")); // Too short
-        assert!(!validate_transaction_hash("0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdeg")); // Invalid character
+        assert!(!validate_transaction_hash(
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcde"
+        )); // Too short
+        assert!(!validate_transaction_hash(
+            "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdeg"
+        )); // Invalid character
     }
 
     #[test]
@@ -144,7 +156,7 @@ mod tests {
         let parsed_small = parse_wei(small_amount).unwrap();
         let formatted_small = format_wei(parsed_small);
         assert_eq!(formatted_small, small_amount);
-        
+
         // Test with a medium amount
         let medium_amount = "100000000000000000"; // 0.1 ETH in wei
         let parsed_medium = parse_wei(medium_amount).unwrap();
@@ -159,7 +171,7 @@ mod tests {
         let formatted = format_ether(parsed);
         // ethers::utils::format_ether returns with full precision
         assert_eq!(formatted, "1.500000000000000000");
-        
+
         // Test with whole number
         let whole_amount = "1";
         let parsed_whole = parse_ether(whole_amount).unwrap();
@@ -170,14 +182,14 @@ mod tests {
     #[test]
     fn test_performance_comparison() {
         use std::time::Instant;
-        
+
         // Test performance of our validation functions
         let test_addresses = vec![
             "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6",
             "0x0000000000000000000000000000000000000000",
             "0x1234567890123456789012345678901234567890",
         ];
-        
+
         let start = Instant::now();
         for _ in 0..10000 {
             for addr in &test_addresses {
@@ -185,8 +197,8 @@ mod tests {
             }
         }
         let duration = start.elapsed();
-        
+
         println!("Validated 30,000 addresses in {:?}", duration);
         println!("Average time per validation: {:?}", duration / 30000);
     }
-} 
+}

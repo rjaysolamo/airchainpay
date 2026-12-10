@@ -1,5 +1,5 @@
 //! Error handling for the wallet core
-//! 
+//!
 //! This module defines the error types used throughout the wallet core.
 
 use thiserror::Error;
@@ -9,34 +9,34 @@ use thiserror::Error;
 pub enum WalletError {
     #[error("Configuration error: {0}")]
     Config(String),
-    
+
     #[error("Cryptographic error: {0}")]
     Crypto(String),
-    
+
     #[error("Validation error: {0}")]
     Validation(String),
-    
+
     #[error("Storage error: {0}")]
     Storage(String),
-    
+
     #[error("Network error: {0}")]
     Network(String),
-    
+
     #[error("Wallet not found: {0}")]
     WalletNotFound(String),
-    
+
     #[error("Wallet already exists: {0}")]
     WalletAlreadyExists(String),
-    
+
     #[error("Transaction error: {0}")]
     Transaction(String),
-    
+
     #[error("BLE error: {0}")]
     Ble(String),
-    
+
     #[error("Internal error: {0}")]
     Internal(String),
-    
+
     #[error("Not implemented: {0}")]
     NotImplemented(String),
 }
@@ -46,47 +46,47 @@ impl WalletError {
     pub fn config(message: impl Into<String>) -> Self {
         Self::Config(message.into())
     }
-    
+
     /// Create a cryptographic error
     pub fn crypto(message: impl Into<String>) -> Self {
         Self::Crypto(message.into())
     }
-    
+
     /// Create a validation error
     pub fn validation(message: impl Into<String>) -> Self {
         Self::Validation(message.into())
     }
-    
+
     /// Create a storage error
     pub fn storage(message: impl Into<String>) -> Self {
         Self::Storage(message.into())
     }
-    
+
     /// Create a network error
     pub fn network(message: impl Into<String>) -> Self {
         Self::Network(message.into())
     }
-    
+
     /// Create a wallet not found error
     pub fn wallet_not_found(message: impl Into<String>) -> Self {
         Self::WalletNotFound(message.into())
     }
-    
+
     /// Create a wallet already exists error
     pub fn wallet_already_exists(message: impl Into<String>) -> Self {
         Self::WalletAlreadyExists(message.into())
     }
-    
+
     /// Create a transaction error
     pub fn transaction(message: impl Into<String>) -> Self {
         Self::Transaction(message.into())
     }
-    
+
     /// Create a BLE error
     pub fn ble(message: impl Into<String>) -> Self {
         Self::Ble(message.into())
     }
-    
+
     /// Create an internal error
     pub fn internal(message: impl Into<String>) -> Self {
         Self::Internal(message.into())
@@ -175,7 +175,7 @@ mod tests {
         let config_error = WalletError::config("Invalid configuration");
         let crypto_error = WalletError::crypto("Encryption failed");
         let validation_error = WalletError::validation("Invalid input");
-        
+
         assert!(matches!(config_error, WalletError::Config(_)));
         assert!(matches!(crypto_error, WalletError::Crypto(_)));
         assert!(matches!(validation_error, WalletError::Validation(_)));
@@ -185,7 +185,7 @@ mod tests {
     fn test_error_conversions() {
         let io_error = std::io::Error::new(std::io::ErrorKind::NotFound, "File not found");
         let wallet_error: WalletError = io_error.into();
-        
+
         assert!(matches!(wallet_error, WalletError::Storage(_)));
     }
 
@@ -193,8 +193,8 @@ mod tests {
     fn test_error_display() {
         let error = WalletError::crypto("Test error");
         let display = format!("{}", error);
-        
+
         assert!(display.contains("Cryptographic error"));
         assert!(display.contains("Test error"));
     }
-} 
+}

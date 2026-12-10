@@ -1,27 +1,27 @@
-use actix_web::{App, HttpServer, web};
+use actix_web::{web, App, HttpServer};
 
-use std::sync::Arc;
-use airchainpay_relay::infrastructure::config::DynamicConfigManager;
-use airchainpay_relay::infrastructure::storage::file_storage::Storage;
-use airchainpay_relay::infrastructure::blockchain::manager::BlockchainManager;
-use airchainpay_relay::domain::auth::AuthManager;
-use airchainpay_relay::infrastructure::monitoring::manager::MonitoringManager;
-use airchainpay_relay::utils::error_handler::EnhancedErrorHandler;
-use airchainpay_relay::utils::backup::BackupManager;
-use airchainpay_relay::utils::audit::AuditLogger;
-use airchainpay_relay::infrastructure::logger::Logger;
-use airchainpay_relay::app::transaction_service::TransactionProcessor;
-use airchainpay_relay::utils::backup::BackupConfig;
-use airchainpay_relay::middleware::metrics::MetricsMiddleware;
-use airchainpay_relay::middleware::error_handling::ErrorHandlingMiddleware;
-use airchainpay_relay::middleware::rate_limiting::RateLimitingMiddleware;
-use airchainpay_relay::middleware::{ComprehensiveSecurityMiddleware, AuthMiddleware, AuthConfig};
-use airchainpay_relay::api::*;
 use airchainpay_relay::api::handlers::transaction::{
-    validate_inputs, simple_send_tx, get_transaction_details, 
-    get_transaction_status, get_user_transactions, get_supported_chains, get_chain_info, get_transaction_by_hash,
-    generate_token
+    generate_token, get_chain_info, get_supported_chains, get_transaction_by_hash,
+    get_transaction_details, get_transaction_status, get_user_transactions, simple_send_tx,
+    validate_inputs,
 };
+use airchainpay_relay::api::*;
+use airchainpay_relay::app::transaction_service::TransactionProcessor;
+use airchainpay_relay::domain::auth::AuthManager;
+use airchainpay_relay::infrastructure::blockchain::manager::BlockchainManager;
+use airchainpay_relay::infrastructure::config::DynamicConfigManager;
+use airchainpay_relay::infrastructure::logger::Logger;
+use airchainpay_relay::infrastructure::monitoring::manager::MonitoringManager;
+use airchainpay_relay::infrastructure::storage::file_storage::Storage;
+use airchainpay_relay::middleware::error_handling::ErrorHandlingMiddleware;
+use airchainpay_relay::middleware::metrics::MetricsMiddleware;
+use airchainpay_relay::middleware::rate_limiting::RateLimitingMiddleware;
+use airchainpay_relay::middleware::{AuthConfig, AuthMiddleware, ComprehensiveSecurityMiddleware};
+use airchainpay_relay::utils::audit::AuditLogger;
+use airchainpay_relay::utils::backup::BackupConfig;
+use airchainpay_relay::utils::backup::BackupManager;
+use airchainpay_relay::utils::error_handler::EnhancedErrorHandler;
+use std::sync::Arc;
 
 use airchainpay_relay::utils::animated_ascii;
 use std::env;
@@ -30,12 +30,12 @@ use std::env;
 async fn main() -> std::io::Result<()> {
     // Display animated ASCII logo
     animated_ascii::display_animated_logo();
-    
+
     // Initialize logger
     Logger::init("info");
-    
+
     log::info!("🚀 Starting AirChainPay Relay Server...");
-    
+
     // Initialize dynamic configuration manager with error handling
     let config_manager = match DynamicConfigManager::new() {
         Ok(manager) => {
@@ -44,23 +44,32 @@ async fn main() -> std::io::Result<()> {
         }
         Err(e) => {
             log::error!("Failed to initialize configuration manager: {}", e);
-            return Err(std::io::Error::other(format!("Configuration initialization failed: {}", e)));
+            return Err(std::io::Error::other(format!(
+                "Configuration initialization failed: {}",
+                e
+            )));
         }
     };
-    
+
     // Get initial configuration
     let config = config_manager.get_config().await;
     log::info!("Configuration loaded successfully");
-    
+
     // Validate configuration before blockchain manager init
     log::info!("🔍 Validating configuration...");
-    let validation_errors = config_manager.validate_config().await
+    let validation_errors = config_manager
+        .validate_config()
+        .await
         .unwrap_or_else(|e| vec![format!("Validation error: {}", e)]);
     if !validation_errors.is_empty() {
-        log::error!("Configuration validation failed: {}", validation_errors.join(", "));
-        return Err(std::io::Error::other(
-            format!("Configuration validation failed: {}", validation_errors.join(", ")),
-        ));
+        log::error!(
+            "Configuration validation failed: {}",
+            validation_errors.join(", ")
+        );
+        return Err(std::io::Error::other(format!(
+            "Configuration validation failed: {}",
+            validation_errors.join(", ")
+        )));
     }
     log::info!("Configuration validation passed");
 
@@ -75,22 +84,32 @@ async fn main() -> std::io::Result<()> {
         ));
     }
 
-    
     // Validate contract addresses with detailed error logging
     log::info!("🔍 Validating contract addresses...");
     for (chain_id, chain_config) in &config.supported_chains {
-        if !airchainpay_relay::infrastructure::config::Config::is_valid_hex_address(&chain_config.contract_address) {
-            log::error!("Invalid contract address for chain {} ({}): '{}'", 
-                chain_id, chain_config.name, chain_config.contract_address);
-            return Err(std::io::Error::other(
-                format!("Invalid contract address for chain {}: {}", chain_id, chain_config.contract_address)
-            ));
+        if !airchainpay_relay::infrastructure::config::Config::is_valid_hex_address(
+            &chain_config.contract_address,
+        ) {
+            log::error!(
+                "Invalid contract address for chain {} ({}): '{}'",
+                chain_id,
+                chain_config.name,
+                chain_config.contract_address
+            );
+            return Err(std::io::Error::other(format!(
+                "Invalid contract address for chain {}: {}",
+                chain_id, chain_config.contract_address
+            )));
         }
-        log::info!("✅ Contract address for chain {} ({}): {}", 
-            chain_id, chain_config.name, chain_config.contract_address);
+        log::info!(
+            "✅ Contract address for chain {} ({}): {}",
+            chain_id,
+            chain_config.name,
+            chain_config.contract_address
+        );
     }
     log::info!("All contract addresses validated successfully");
-    
+
     // Initialize storage with error handling
     let storage = match Storage::new() {
         Ok(storage) => {
@@ -99,10 +118,13 @@ async fn main() -> std::io::Result<()> {
         }
         Err(e) => {
             log::error!(" Failed to initialize storage: {}", e);
-            return Err(std::io::Error::other(format!("Storage initialization failed: {}", e)));
+            return Err(std::io::Error::other(format!(
+                "Storage initialization failed: {}",
+                e
+            )));
         }
     };
-    
+
     // Initialize blockchain manager with error handling
     let blockchain_manager = match BlockchainManager::new(config.clone()) {
         Ok(manager) => {
@@ -111,37 +133,44 @@ async fn main() -> std::io::Result<()> {
         }
         Err(e) => {
             log::error!("❌ Failed to initialize blockchain manager: {}", e);
-            return Err(std::io::Error::other(format!("Blockchain manager initialization failed: {}", e)));
+            return Err(std::io::Error::other(format!(
+                "Blockchain manager initialization failed: {}",
+                e
+            )));
         }
     };
-    
+
     // Initialize auth manager
     let auth_manager = Arc::new(AuthManager::new());
     log::info!("✅ Auth manager initialized successfully");
-    
+
     // Initialize monitoring manager
     let monitoring_manager = Arc::new(MonitoringManager::new());
     log::info!("✅ Monitoring manager initialized successfully");
-    
+
     // Initialize backup manager
     let backup_config = BackupConfig::default();
-    let backup_manager = Arc::new(BackupManager::new(backup_config, "data".to_string())
-        .with_monitoring(Arc::clone(&monitoring_manager)));
+    let backup_manager = Arc::new(
+        BackupManager::new(backup_config, "data".to_string())
+            .with_monitoring(Arc::clone(&monitoring_manager)),
+    );
     log::info!("✅ Backup manager initialized successfully");
-    
+
     // Start automatic backup
     BackupManager::start_auto_backup(Arc::clone(&backup_manager));
     log::info!("✅ Auto backup started successfully");
-    
+
     // Initialize audit logger
-    let audit_logger = Arc::new(AuditLogger::new("audit.log".to_string(), 10000)
-        .with_monitoring(Arc::clone(&monitoring_manager)));
+    let audit_logger = Arc::new(
+        AuditLogger::new("audit.log".to_string(), 10000)
+            .with_monitoring(Arc::clone(&monitoring_manager)),
+    );
     log::info!("✅ Audit logger initialized successfully");
-    
+
     // Initialize enhanced error handler
     let error_handler = Arc::new(EnhancedErrorHandler::new());
     log::info!("✅ Error handler initialized successfully");
-    
+
     // Initialize enhanced transaction processor
     let transaction_processor = Arc::new(TransactionProcessor::new(
         Arc::clone(&blockchain_manager),
@@ -149,17 +178,23 @@ async fn main() -> std::io::Result<()> {
         None, // Use default config
     ));
     log::info!("✅ Transaction processor initialized successfully");
-    
+
     // Start the transaction processor with error handling
     if let Err(e) = transaction_processor.start().await {
         log::error!("❌ Failed to start transaction processor: {}", e);
-        return Err(std::io::Error::other(format!("Transaction processor startup failed: {}", e)));
+        return Err(std::io::Error::other(format!(
+            "Transaction processor startup failed: {}",
+            e
+        )));
     }
     log::info!("✅ Transaction processor started successfully");
-    
+
     // Get port from environment or use default
-    let port = env::var("PORT").unwrap_or_else(|_| "4000".to_string()).parse::<u16>().unwrap_or(4000);
-    
+    let port = env::var("PORT")
+        .unwrap_or_else(|_| "4000".to_string())
+        .parse::<u16>()
+        .unwrap_or(4000);
+
     log::info!("🌐 Starting AirChainPay Relay Server on port {}", port);
     log::info!("📊 Environment: {}", config.environment);
     log::info!("🔗 Supported chains: {}", config.supported_chains.len());
@@ -178,7 +213,10 @@ async fn main() -> std::io::Result<()> {
     if cors_allow_any {
         log::warn!("⚠️  CORS allows ANY origin ('*'); credentials are DISABLED for safety. Set CORS_ORIGINS to an explicit allow-list in production.");
     } else {
-        log::info!("🔒 CORS restricted to {} configured origin(s)", cors_allowed_origins.len());
+        log::info!(
+            "🔒 CORS restricted to {} configured origin(s)",
+            cors_allowed_origins.len()
+        );
     }
 
     // Snapshot the authentication settings once. These are cloned into each
@@ -199,7 +237,6 @@ async fn main() -> std::io::Result<()> {
     );
 
     HttpServer::new(move || {
-
         // Construct a fresh CORS middleware per worker from the resolved policy.
         let mut cors = actix_cors::Cors::default()
             .allowed_methods(vec!["GET", "POST", "PUT", "DELETE", "OPTIONS"])
@@ -246,22 +283,18 @@ async fn main() -> std::io::Result<()> {
             .service(
                 web::scope("/api")
                     .wrap(ComprehensiveSecurityMiddleware::new(
-                        airchainpay_relay::middleware::EnhancedSecurityConfig::default()
+                        airchainpay_relay::middleware::EnhancedSecurityConfig::default(),
                     ))
-                    .wrap(MetricsMiddleware::new(
-                        Arc::clone(&monitoring_manager)
-                    ))
-                    .wrap(ErrorHandlingMiddleware::new(
-                        Arc::clone(&error_handler)
-                    ))
+                    .wrap(MetricsMiddleware::new(Arc::clone(&monitoring_manager)))
+                    .wrap(ErrorHandlingMiddleware::new(Arc::clone(&error_handler)))
                     // Authentication runs just inside rate limiting: floods are
                     // shed first, then credentials are checked before any
                     // business logic. `/api/auth/token` is exempt.
                     .wrap(AuthMiddleware::new(auth_config.clone()))
                     .wrap(RateLimitingMiddleware::new(
-                        100, // 100 requests per window
-                        10,  // 10 burst requests
-                        std::time::Duration::from_secs(60) // 1 minute window
+                        100,                                // 100 requests per window
+                        10,                                 // 10 burst requests
+                        std::time::Duration::from_secs(60), // 1 minute window
                     ))
                     // Token minting endpoint (exempt from auth; still rate limited).
                     .service(generate_token)
@@ -310,7 +343,7 @@ async fn main() -> std::io::Result<()> {
                     .service(get_chain_info)
                     .service(get_transaction_by_hash)
                     .service(get_metrics)
-                    .service(get_devices)
+                    .service(get_devices),
             )
     })
     .bind(("0.0.0.0", port))?

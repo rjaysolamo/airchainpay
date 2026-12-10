@@ -1,24 +1,22 @@
 #![allow(dead_code, unused_variables)]
-use tracing::{info, warn, error, debug, trace, Level};
-use tracing_subscriber::{
-    layer::SubscriberExt, 
-    util::SubscriberInitExt,
-    fmt::{self, time::UtcTime},
-    EnvFilter,
-    Registry,
-    Layer,
-};
-use tracing_appender::{non_blocking, rolling, rolling::Rotation};
-use serde::{Serialize, Deserialize};
-use std::sync::Once;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fs;
 #[allow(unused_imports)]
 use std::sync::Arc;
+use std::sync::Once;
 #[allow(unused_imports)]
 use tokio::sync::RwLock;
-use chrono::{DateTime, Utc};
+use tracing::{debug, error, info, trace, warn, Level};
+use tracing_appender::{non_blocking, rolling, rolling::Rotation};
+use tracing_subscriber::{
+    fmt::{self, time::UtcTime},
+    layer::SubscriberExt,
+    util::SubscriberInitExt,
+    EnvFilter, Layer, Registry,
+};
 use uuid::Uuid;
-use std::fs;
 
 static INIT: Once = Once::new();
 
@@ -111,9 +109,7 @@ impl EnhancedLogger {
             }
         }
 
-        Self {
-            config,
-        }
+        Self { config }
     }
 
     pub fn init(&self) {
@@ -128,7 +124,7 @@ impl EnhancedLogger {
             };
 
             let env_filter = EnvFilter::new(
-                std::env::var("RUST_LOG").unwrap_or_else(|_| format!("airchainpay_relay={level}"))
+                std::env::var("RUST_LOG").unwrap_or_else(|_| format!("airchainpay_relay={level}")),
             );
 
             let mut layers: Vec<Box<dyn Layer<_> + Send + Sync>> = Vec::new();
@@ -149,7 +145,7 @@ impl EnhancedLogger {
                 let file_appender = rolling::RollingFileAppender::new(
                     Rotation::DAILY,
                     &self.config.log_directory,
-                    "airchainpay_relay.log"
+                    "airchainpay_relay.log",
                 );
                 let (non_blocking_file_appender, _guard) = non_blocking(file_appender);
                 let file_layer = fmt::layer()
@@ -167,7 +163,7 @@ impl EnhancedLogger {
                 let json_appender = rolling::RollingFileAppender::new(
                     Rotation::DAILY,
                     &self.config.log_directory,
-                    "airchainpay_relay.json"
+                    "airchainpay_relay.json",
                 );
                 let (non_blocking_json_appender, _guard) = non_blocking(json_appender);
                 let json_layer = fmt::layer()
@@ -181,9 +177,7 @@ impl EnhancedLogger {
                 layers.push(Box::new(json_layer));
             }
 
-            let subscriber = Registry::default()
-                .with(env_filter)
-                .with(layers);
+            let subscriber = Registry::default().with(env_filter).with(layers);
 
             subscriber.init();
         });
@@ -200,14 +194,20 @@ impl EnhancedLogger {
     }
 
     #[allow(dead_code)]
-    pub async fn log_with_context(&self, level: Level, message: &str, additional_context: Option<HashMap<String, serde_json::Value>>) {
+    pub async fn log_with_context(
+        &self,
+        level: Level,
+        message: &str,
+        additional_context: Option<HashMap<String, serde_json::Value>>,
+    ) {
         // This function is no longer needed as context is removed from EnhancedLogger
         let log_entry = LogEntry {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
             level: level.to_string(),
             message: message.to_string(),
-            context: LogContext { // This will cause a compilation error as LogContext is removed
+            context: LogContext {
+                // This will cause a compilation error as LogContext is removed
                 request_id: None,
                 user_id: None,
                 ip_address: None,
@@ -220,11 +220,14 @@ impl EnhancedLogger {
             },
             service: self.config.service_name.clone(),
             version: self.config.version.clone(),
-            hostname: hostname::get().unwrap_or_default().to_string_lossy().to_string(),
+            hostname: hostname::get()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
             pid: std::process::id(),
             thread_id: format!("{:?}", std::thread::current().id()),
-            file: None, // Will be set by tracing
-            line: None, // Will be set by tracing
+            file: None,        // Will be set by tracing
+            line: None,        // Will be set by tracing
             module_path: None, // Will be set by tracing
             target: "airchainpay_relay".to_string(),
         };
@@ -234,7 +237,7 @@ impl EnhancedLogger {
         // {
         //     let mut entries = self.log_entries.write().await;
         //     entries.push(log_entry.clone());
-            
+
         //     // Maintain max entries limit
         //     if entries.len() > self.max_entries {
         //         entries.remove(0);
@@ -276,153 +279,326 @@ impl EnhancedLogger {
         self.log_with_context(Level::TRACE, message, None).await;
     }
 
-    pub async fn info_with_context(&self, message: &str, context: HashMap<String, serde_json::Value>) {
-        self.log_with_context(Level::INFO, message, Some(context)).await;
+    pub async fn info_with_context(
+        &self,
+        message: &str,
+        context: HashMap<String, serde_json::Value>,
+    ) {
+        self.log_with_context(Level::INFO, message, Some(context))
+            .await;
     }
 
-    pub async fn warn_with_context(&self, message: &str, context: HashMap<String, serde_json::Value>) {
-        self.log_with_context(Level::WARN, message, Some(context)).await;
+    pub async fn warn_with_context(
+        &self,
+        message: &str,
+        context: HashMap<String, serde_json::Value>,
+    ) {
+        self.log_with_context(Level::WARN, message, Some(context))
+            .await;
     }
 
-    pub async fn error_with_context(&self, message: &str, context: HashMap<String, serde_json::Value>) {
-        self.log_with_context(Level::ERROR, message, Some(context)).await;
+    pub async fn error_with_context(
+        &self,
+        message: &str,
+        context: HashMap<String, serde_json::Value>,
+    ) {
+        self.log_with_context(Level::ERROR, message, Some(context))
+            .await;
     }
 
-    pub async fn debug_with_context(&self, message: &str, context: HashMap<String, serde_json::Value>) {
-        self.log_with_context(Level::DEBUG, message, Some(context)).await;
+    pub async fn debug_with_context(
+        &self,
+        message: &str,
+        context: HashMap<String, serde_json::Value>,
+    ) {
+        self.log_with_context(Level::DEBUG, message, Some(context))
+            .await;
     }
 
     // Transaction-specific logging
     pub async fn transaction_received(&self, tx_hash: &str, chain_id: u64) {
         let mut context = HashMap::new();
-        context.insert("transaction_hash".to_string(), serde_json::Value::String(tx_hash.to_string()));
-        context.insert("chain_id".to_string(), serde_json::Value::Number(serde_json::Number::from(chain_id)));
-        context.insert("operation".to_string(), serde_json::Value::String("transaction_received".to_string()));
-        
-        self.info_with_context("Transaction received", context).await;
+        context.insert(
+            "transaction_hash".to_string(),
+            serde_json::Value::String(tx_hash.to_string()),
+        );
+        context.insert(
+            "chain_id".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(chain_id)),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("transaction_received".to_string()),
+        );
+
+        self.info_with_context("Transaction received", context)
+            .await;
     }
 
-    pub async fn transaction_processed(&self, tx_hash: &str, chain_id: u64, block_number: Option<u64>, gas_used: Option<u64>) {
+    pub async fn transaction_processed(
+        &self,
+        tx_hash: &str,
+        chain_id: u64,
+        block_number: Option<u64>,
+        gas_used: Option<u64>,
+    ) {
         let mut context = HashMap::new();
-        context.insert("transaction_hash".to_string(), serde_json::Value::String(tx_hash.to_string()));
-        context.insert("chain_id".to_string(), serde_json::Value::Number(serde_json::Number::from(chain_id)));
-        context.insert("operation".to_string(), serde_json::Value::String("transaction_processed".to_string()));
-        
+        context.insert(
+            "transaction_hash".to_string(),
+            serde_json::Value::String(tx_hash.to_string()),
+        );
+        context.insert(
+            "chain_id".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(chain_id)),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("transaction_processed".to_string()),
+        );
+
         if let Some(block_number) = block_number {
-            context.insert("block_number".to_string(), serde_json::Value::Number(serde_json::Number::from(block_number)));
+            context.insert(
+                "block_number".to_string(),
+                serde_json::Value::Number(serde_json::Number::from(block_number)),
+            );
         }
-        
+
         if let Some(gas_used) = gas_used {
-            context.insert("gas_used".to_string(), serde_json::Value::Number(serde_json::Number::from(gas_used)));
+            context.insert(
+                "gas_used".to_string(),
+                serde_json::Value::Number(serde_json::Number::from(gas_used)),
+            );
         }
-        
-        self.info_with_context("Transaction processed successfully", context).await;
+
+        self.info_with_context("Transaction processed successfully", context)
+            .await;
     }
 
     pub async fn transaction_failed(&self, tx_hash: &str, error: &str, chain_id: Option<u64>) {
         let mut context = HashMap::new();
-        context.insert("transaction_hash".to_string(), serde_json::Value::String(tx_hash.to_string()));
-        context.insert("error".to_string(), serde_json::Value::String(error.to_string()));
-        context.insert("operation".to_string(), serde_json::Value::String("transaction_failed".to_string()));
-        
+        context.insert(
+            "transaction_hash".to_string(),
+            serde_json::Value::String(tx_hash.to_string()),
+        );
+        context.insert(
+            "error".to_string(),
+            serde_json::Value::String(error.to_string()),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("transaction_failed".to_string()),
+        );
+
         if let Some(chain_id) = chain_id {
-            context.insert("chain_id".to_string(), serde_json::Value::Number(serde_json::Number::from(chain_id)));
+            context.insert(
+                "chain_id".to_string(),
+                serde_json::Value::Number(serde_json::Number::from(chain_id)),
+            );
         }
-        
+
         self.error_with_context("Transaction failed", context).await;
     }
 
     // Security-specific logging
-    pub async fn security_violation(&self, ip: &str, action: &str, details: Option<HashMap<String, serde_json::Value>>) {
+    pub async fn security_violation(
+        &self,
+        ip: &str,
+        action: &str,
+        details: Option<HashMap<String, serde_json::Value>>,
+    ) {
         let mut context = HashMap::new();
-        context.insert("ip_address".to_string(), serde_json::Value::String(ip.to_string()));
-        context.insert("action".to_string(), serde_json::Value::String(action.to_string()));
-        context.insert("operation".to_string(), serde_json::Value::String("security_violation".to_string()));
-        
+        context.insert(
+            "ip_address".to_string(),
+            serde_json::Value::String(ip.to_string()),
+        );
+        context.insert(
+            "action".to_string(),
+            serde_json::Value::String(action.to_string()),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("security_violation".to_string()),
+        );
+
         if let Some(details) = details {
             context.extend(details);
         }
-        
-        self.error_with_context("Security violation detected", context).await;
+
+        self.error_with_context("Security violation detected", context)
+            .await;
     }
 
     pub async fn rate_limit_hit(&self, ip: &str, limit_type: Option<&str>) {
         let mut context = HashMap::new();
-        context.insert("ip_address".to_string(), serde_json::Value::String(ip.to_string()));
-        context.insert("operation".to_string(), serde_json::Value::String("rate_limit_hit".to_string()));
-        
+        context.insert(
+            "ip_address".to_string(),
+            serde_json::Value::String(ip.to_string()),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("rate_limit_hit".to_string()),
+        );
+
         if let Some(limit_type) = limit_type {
-            context.insert("limit_type".to_string(), serde_json::Value::String(limit_type.to_string()));
+            context.insert(
+                "limit_type".to_string(),
+                serde_json::Value::String(limit_type.to_string()),
+            );
         }
-        
+
         self.warn_with_context("Rate limit hit", context).await;
     }
 
     // System metrics logging
     pub async fn system_metric(&self, name: &str, value: f64, unit: Option<&str>) {
         let mut context = HashMap::new();
-        context.insert("metric_name".to_string(), serde_json::Value::String(name.to_string()));
-        context.insert("metric_value".to_string(), serde_json::Value::Number(serde_json::Number::from_f64(value).unwrap_or(serde_json::Number::from(0))));
-        context.insert("operation".to_string(), serde_json::Value::String("system_metric".to_string()));
-        
+        context.insert(
+            "metric_name".to_string(),
+            serde_json::Value::String(name.to_string()),
+        );
+        context.insert(
+            "metric_value".to_string(),
+            serde_json::Value::Number(
+                serde_json::Number::from_f64(value).unwrap_or(serde_json::Number::from(0)),
+            ),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("system_metric".to_string()),
+        );
+
         if let Some(unit) = unit {
-            context.insert("metric_unit".to_string(), serde_json::Value::String(unit.to_string()));
+            context.insert(
+                "metric_unit".to_string(),
+                serde_json::Value::String(unit.to_string()),
+            );
         }
-        
-        self.debug_with_context("System metric recorded", context).await;
+
+        self.debug_with_context("System metric recorded", context)
+            .await;
     }
 
     // Performance logging
-    pub async fn performance_metric(&self, operation: &str, duration_ms: u64, success: bool, details: Option<HashMap<String, serde_json::Value>>) {
+    pub async fn performance_metric(
+        &self,
+        operation: &str,
+        duration_ms: u64,
+        success: bool,
+        details: Option<HashMap<String, serde_json::Value>>,
+    ) {
         let mut context = HashMap::new();
-        context.insert("operation".to_string(), serde_json::Value::String(operation.to_string()));
-        context.insert("duration_ms".to_string(), serde_json::Value::Number(serde_json::Number::from(duration_ms)));
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String(operation.to_string()),
+        );
+        context.insert(
+            "duration_ms".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(duration_ms)),
+        );
         context.insert("success".to_string(), serde_json::Value::Bool(success));
-        
+
         if let Some(details) = details {
             context.extend(details);
         }
-        
+
         let level = if success { Level::DEBUG } else { Level::WARN };
-        self.log_with_context(level, "Performance metric recorded", Some(context)).await;
+        self.log_with_context(level, "Performance metric recorded", Some(context))
+            .await;
     }
 
     // API request logging
-    pub async fn api_request(&self, method: &str, path: &str, status_code: u16, duration_ms: u64, ip: Option<&str>, user_agent: Option<&str>) {
+    pub async fn api_request(
+        &self,
+        method: &str,
+        path: &str,
+        status_code: u16,
+        duration_ms: u64,
+        ip: Option<&str>,
+        user_agent: Option<&str>,
+    ) {
         let mut context = HashMap::new();
-        context.insert("http_method".to_string(), serde_json::Value::String(method.to_string()));
-        context.insert("http_path".to_string(), serde_json::Value::String(path.to_string()));
-        context.insert("http_status_code".to_string(), serde_json::Value::Number(serde_json::Number::from(status_code)));
-        context.insert("duration_ms".to_string(), serde_json::Value::Number(serde_json::Number::from(duration_ms)));
-        context.insert("operation".to_string(), serde_json::Value::String("api_request".to_string()));
-        
+        context.insert(
+            "http_method".to_string(),
+            serde_json::Value::String(method.to_string()),
+        );
+        context.insert(
+            "http_path".to_string(),
+            serde_json::Value::String(path.to_string()),
+        );
+        context.insert(
+            "http_status_code".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(status_code)),
+        );
+        context.insert(
+            "duration_ms".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(duration_ms)),
+        );
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("api_request".to_string()),
+        );
+
         if let Some(ip) = ip {
-            context.insert("ip_address".to_string(), serde_json::Value::String(ip.to_string()));
+            context.insert(
+                "ip_address".to_string(),
+                serde_json::Value::String(ip.to_string()),
+            );
         }
-        
+
         if let Some(user_agent) = user_agent {
-            context.insert("user_agent".to_string(), serde_json::Value::String(user_agent.to_string()));
+            context.insert(
+                "user_agent".to_string(),
+                serde_json::Value::String(user_agent.to_string()),
+            );
         }
-        
-        let level = if status_code >= 400 { Level::WARN } else { Level::INFO };
-        self.log_with_context(level, "API request processed", Some(context)).await;
+
+        let level = if status_code >= 400 {
+            Level::WARN
+        } else {
+            Level::INFO
+        };
+        self.log_with_context(level, "API request processed", Some(context))
+            .await;
     }
 
     // Database operation logging
-    pub async fn database_operation(&self, operation: &str, table: &str, duration_ms: u64, success: bool, error: Option<&str>) {
+    pub async fn database_operation(
+        &self,
+        operation: &str,
+        table: &str,
+        duration_ms: u64,
+        success: bool,
+        error: Option<&str>,
+    ) {
         let mut context = HashMap::new();
-        context.insert("db_operation".to_string(), serde_json::Value::String(operation.to_string()));
-        context.insert("db_table".to_string(), serde_json::Value::String(table.to_string()));
-        context.insert("duration_ms".to_string(), serde_json::Value::Number(serde_json::Number::from(duration_ms)));
+        context.insert(
+            "db_operation".to_string(),
+            serde_json::Value::String(operation.to_string()),
+        );
+        context.insert(
+            "db_table".to_string(),
+            serde_json::Value::String(table.to_string()),
+        );
+        context.insert(
+            "duration_ms".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(duration_ms)),
+        );
         context.insert("success".to_string(), serde_json::Value::Bool(success));
-        context.insert("operation".to_string(), serde_json::Value::String("database_operation".to_string()));
-        
+        context.insert(
+            "operation".to_string(),
+            serde_json::Value::String("database_operation".to_string()),
+        );
+
         if let Some(error) = error {
-            context.insert("error".to_string(), serde_json::Value::String(error.to_string()));
+            context.insert(
+                "error".to_string(),
+                serde_json::Value::String(error.to_string()),
+            );
         }
-        
+
         let level = if success { Level::DEBUG } else { Level::ERROR };
-        self.log_with_context(level, "Database operation completed", Some(context)).await;
+        self.log_with_context(level, "Database operation completed", Some(context))
+            .await;
     }
 
     // Get log entries for analysis
@@ -467,31 +643,31 @@ impl LogFilter {
                 return false;
             }
         }
-        
+
         if let Some(operation) = &self.operation {
             if entry.context.operation.as_ref() != Some(operation) {
                 return false;
             }
         }
-        
+
         if let Some(transaction_hash) = &self.transaction_hash {
             if entry.context.transaction_hash.as_ref() != Some(transaction_hash) {
                 return false;
             }
         }
-        
+
         if let Some(start_time) = &self.start_time {
             if entry.timestamp < *start_time {
                 return false;
             }
         }
-        
+
         if let Some(end_time) = &self.end_time {
             if entry.timestamp > *end_time {
                 return false;
             }
         }
-        
+
         true
     }
 }
@@ -555,4 +731,4 @@ impl Logger {
     pub fn system_metric(name: &str, value: f64) {
         debug!("System metric: {} = {}", name, value);
     }
-} 
+}

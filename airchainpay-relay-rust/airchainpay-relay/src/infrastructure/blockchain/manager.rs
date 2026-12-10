@@ -1,14 +1,14 @@
+use crate::app::transaction_service::QueuedTransaction;
 use crate::infrastructure::config::Config;
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
+use ethers::{
+    core::types::{Address, BlockNumber, Bytes, Filter, Log, H256, U256},
+    prelude::*,
+    providers::{Http, Provider},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use ethers::{
-    providers::{Provider, Http},
-    core::types::{Address, U256, H256, Log, Bytes, Filter, BlockNumber},
-    prelude::*,
-};
-use crate::app::transaction_service::QueuedTransaction;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GasEstimate {
@@ -54,45 +54,54 @@ impl BlockchainManager {
     pub fn new(config: Config) -> Result<Self> {
         let mut providers = HashMap::new();
         let mut contracts = HashMap::new();
-        
+
         for (chain_id, chain_config) in &config.supported_chains {
-            let provider = Provider::<Http>::try_from(&chain_config.rpc_url)
-                .map_err(|e| anyhow!("Failed to create HTTP provider for chain {}: {}", chain_id, e))?;
-            
+            let provider = Provider::<Http>::try_from(&chain_config.rpc_url).map_err(|e| {
+                anyhow!(
+                    "Failed to create HTTP provider for chain {}: {}",
+                    chain_id,
+                    e
+                )
+            })?;
+
             providers.insert(*chain_id, provider.clone());
-            
+
             // Initialize contracts if addresses are provided
             let mut chain_contracts = HashMap::new();
-            
+
             // Load AirChainPay contract
             if !chain_config.contract_address.is_empty() {
-                let contract_address: Address = chain_config.contract_address.parse()
-                    .map_err(|e| anyhow!("Invalid contract address for chain {}: {}", chain_id, e))?;
-                
+                let contract_address: Address =
+                    chain_config.contract_address.parse().map_err(|e| {
+                        anyhow!("Invalid contract address for chain {}: {}", chain_id, e)
+                    })?;
+
                 let abi_bytes = include_bytes!("../../abi/AirChainPay.json");
                 let abi_value: serde_json::Value = serde_json::from_slice(abi_bytes).unwrap();
                 let abi: ethers::abi::Abi = serde_json::from_value(abi_value).unwrap();
                 let contract = Contract::new(contract_address, abi, Arc::new(provider.clone()));
                 chain_contracts.insert(ContractType::AirChainPay, contract);
             }
-            
+
             // Load AirChainPayToken contract (using the same address for now, but could be different)
             if !chain_config.contract_address.is_empty() {
-                let contract_address: Address = chain_config.contract_address.parse()
-                    .map_err(|e| anyhow!("Invalid contract address for chain {}: {}", chain_id, e))?;
-                
+                let contract_address: Address =
+                    chain_config.contract_address.parse().map_err(|e| {
+                        anyhow!("Invalid contract address for chain {}: {}", chain_id, e)
+                    })?;
+
                 let abi_bytes = include_bytes!("../../abi/AirChainPayToken.json");
                 let abi_value: serde_json::Value = serde_json::from_slice(abi_bytes).unwrap();
                 let abi: ethers::abi::Abi = serde_json::from_value(abi_value).unwrap();
                 let contract = Contract::new(contract_address, abi, Arc::new(provider.clone()));
                 chain_contracts.insert(ContractType::AirChainPayToken, contract);
             }
-            
+
             if !chain_contracts.is_empty() {
                 contracts.insert(*chain_id, chain_contracts);
             }
         }
-        
+
         Ok(Self {
             providers,
             contracts,
@@ -147,30 +156,47 @@ fn require_receipt<T>(receipt: Option<T>, context: &str) -> Result<T> {
 }
 
 impl BlockchainManager {
-
     /// Execute a meta-transaction on the AirChainPay contract
     pub async fn execute_meta_transaction(&self, params: MetaTransactionParams) -> Result<H256> {
         let contract = self.get_contract(params.chain_id, ContractType::AirChainPay)?;
-        
+
         let call = contract.method::<_, H256>(
             "executeMetaTransaction",
-            (params.from, params.to, params.amount, params.payment_reference, params.deadline, params.signature)
+            (
+                params.from,
+                params.to,
+                params.amount,
+                params.payment_reference,
+                params.deadline,
+                params.signature,
+            ),
         )?;
-        
+
         let pending_tx = call.send().await?;
         let receipt = require_receipt(pending_tx.await?, "execute_meta_transaction")?;
         Ok(receipt.transaction_hash)
     }
 
     /// Execute a token meta-transaction on the AirChainPayToken contract
-    pub async fn execute_token_meta_transaction(&self, params: TokenMetaTransactionParams) -> Result<H256> {
+    pub async fn execute_token_meta_transaction(
+        &self,
+        params: TokenMetaTransactionParams,
+    ) -> Result<H256> {
         let contract = self.get_contract(params.chain_id, ContractType::AirChainPayToken)?;
-        
+
         let call = contract.method::<_, H256>(
             "executeTokenMetaTransaction",
-            (params.from, params.to, params.token, params.amount, params.payment_reference, params.deadline, params.signature)
+            (
+                params.from,
+                params.to,
+                params.token,
+                params.amount,
+                params.payment_reference,
+                params.deadline,
+                params.signature,
+            ),
         )?;
-        
+
         let pending_tx = call.send().await?;
         let receipt = require_receipt(pending_tx.await?, "execute_token_meta_transaction")?;
         Ok(receipt.transaction_hash)
@@ -185,12 +211,11 @@ impl BlockchainManager {
         value: U256,
     ) -> Result<H256> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPay)?;
-        
-        let call = contract.method::<_, H256>(
-            "pay",
-            (recipient, payment_reference)
-        )?.value(value);
-        
+
+        let call = contract
+            .method::<_, H256>("pay", (recipient, payment_reference))?
+            .value(value);
+
         let pending_tx = call.send().await?;
         let receipt = require_receipt(pending_tx.await?, "process_native_payment")?;
         Ok(receipt.transaction_hash)
@@ -206,12 +231,12 @@ impl BlockchainManager {
         payment_reference: String,
     ) -> Result<H256> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPayToken)?;
-        
+
         let call = contract.method::<_, H256>(
             "processTokenPayment",
-            (token, amount, recipient, payment_reference)
+            (token, amount, recipient, payment_reference),
         )?;
-        
+
         let pending_tx = call.send().await?;
         let receipt = require_receipt(pending_tx.await?, "process_token_payment")?;
         Ok(receipt.transaction_hash)
@@ -220,7 +245,7 @@ impl BlockchainManager {
     /// Get the nonce for a user address
     pub async fn get_nonce(&self, chain_id: u64, address: Address) -> Result<U256> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPay)?;
-        
+
         let nonce: U256 = contract.method("nonces", address)?.call().await?;
         Ok(nonce)
     }
@@ -237,15 +262,21 @@ impl BlockchainManager {
         vault_address: Address,
         sender: Address,
     ) -> Result<U256> {
-        let provider = self.providers.get(&chain_id)
+        let provider = self
+            .providers
+            .get(&chain_id)
             .ok_or_else(|| anyhow!("No provider for chain_id {}", chain_id))?;
 
         let abi = ethers::abi::parse_abi(&[
             "function getNextLogicalNonce(address user) view returns (uint256)",
-        ]).map_err(|e| anyhow!("Failed to parse vault ABI: {}", e))?;
+        ])
+        .map_err(|e| anyhow!("Failed to parse vault ABI: {}", e))?;
 
         let contract = Contract::new(vault_address, abi, Arc::new(provider.clone()));
-        let nonce: U256 = contract.method("getNextLogicalNonce", sender)?.call().await?;
+        let nonce: U256 = contract
+            .method("getNextLogicalNonce", sender)?
+            .call()
+            .await?;
         Ok(nonce)
     }
 
@@ -254,19 +285,22 @@ impl BlockchainManager {
     /// Thin wrapper over the provider used by the sequence resolver to release a
     /// quarantined transaction once its logical-nonce gap has been filled.
     pub async fn broadcast_raw(&self, chain_id: u64, signed_tx_hex: &str) -> Result<H256> {
-        let provider = self.providers.get(&chain_id)
+        let provider = self
+            .providers
+            .get(&chain_id)
             .ok_or_else(|| anyhow!("No provider for chain_id {}", chain_id))?;
         let raw_tx_bytes = hex::decode(signed_tx_hex.trim_start_matches("0x"))?;
-        let pending_tx = provider.send_raw_transaction(Bytes::from(raw_tx_bytes)).await?;
+        let pending_tx = provider
+            .send_raw_transaction(Bytes::from(raw_tx_bytes))
+            .await?;
         let receipt = require_receipt(pending_tx.await?, "broadcast_raw")?;
         Ok(receipt.transaction_hash)
     }
 
-
     /// Get the payment typehash for EIP-712 signing
     pub async fn get_payment_typehash(&self, chain_id: u64) -> Result<H256> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPay)?;
-        
+
         let typehash: H256 = contract.method("PAYMENT_TYPEHASH", ())?.call().await?;
         Ok(typehash)
     }
@@ -274,37 +308,55 @@ impl BlockchainManager {
     /// Get the token payment typehash for EIP-712 signing
     pub async fn get_token_payment_typehash(&self, chain_id: u64) -> Result<H256> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPayToken)?;
-        
-        let typehash: H256 = contract.method("TOKEN_PAYMENT_TYPEHASH", ())?.call().await?;
+
+        let typehash: H256 = contract
+            .method("TOKEN_PAYMENT_TYPEHASH", ())?
+            .call()
+            .await?;
         Ok(typehash)
     }
 
     /// Get the EIP-712 domain for signing
-    pub async fn get_eip712_domain(&self, chain_id: u64) -> Result<(u8, String, String, U256, Address, H256, Vec<U256>)> {
+    pub async fn get_eip712_domain(
+        &self,
+        chain_id: u64,
+    ) -> Result<(u8, String, String, U256, Address, H256, Vec<U256>)> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPay)?;
-        
-        let domain: (u8, String, String, U256, Address, H256, Vec<U256>) = contract.method("eip712Domain", ())?.call().await?;
+
+        let domain: (u8, String, String, U256, Address, H256, Vec<U256>) =
+            contract.method("eip712Domain", ())?.call().await?;
         Ok(domain)
     }
 
     /// Check if a token is supported
     pub async fn is_token_supported(&self, chain_id: u64, token: Address) -> Result<bool> {
         let contract = self.get_contract(chain_id, ContractType::AirChainPayToken)?;
-        
-        let token_config: (bool, bool, u8, String, U256, U256) = 
+
+        let token_config: (bool, bool, u8, String, U256, U256) =
             contract.method("supportedTokens", token)?.call().await?;
-        
+
         Ok(token_config.0) // isSupported field
     }
 
     /// Get contract instance for a specific chain and type
-    fn get_contract(&self, chain_id: u64, contract_type: ContractType) -> Result<&Contract<Provider<Http>>> {
-        let chain_contracts = self.contracts.get(&chain_id)
+    fn get_contract(
+        &self,
+        chain_id: u64,
+        contract_type: ContractType,
+    ) -> Result<&Contract<Provider<Http>>> {
+        let chain_contracts = self
+            .contracts
+            .get(&chain_id)
             .ok_or_else(|| anyhow!("No contracts found for chain_id {}", chain_id))?;
-        
-        let contract = chain_contracts.get(&contract_type)
-            .ok_or_else(|| anyhow!("Contract {:?} not found for chain_id {}", contract_type, chain_id))?;
-        
+
+        let contract = chain_contracts.get(&contract_type).ok_or_else(|| {
+            anyhow!(
+                "Contract {:?} not found for chain_id {}",
+                contract_type,
+                chain_id
+            )
+        })?;
+
         Ok(contract)
     }
 
@@ -320,13 +372,19 @@ impl BlockchainManager {
     pub async fn send_transaction(&self, tx: &QueuedTransaction) -> Result<H256> {
         let chain_id = tx.chain_id;
         let signed_tx_hex = match &tx.metadata.get("signedTx") {
-            Some(val) => val.as_str().ok_or_else(|| anyhow!("signedTx is not a string"))?,
+            Some(val) => val
+                .as_str()
+                .ok_or_else(|| anyhow!("signedTx is not a string"))?,
             None => return Err(anyhow!("No signedTx in transaction metadata")),
         };
-        let provider = self.providers.get(&chain_id)
+        let provider = self
+            .providers
+            .get(&chain_id)
             .ok_or_else(|| anyhow!("No provider for chain_id {}", chain_id))?;
         let raw_tx_bytes = hex::decode(signed_tx_hex.trim_start_matches("0x"))?;
-        let pending_tx = provider.send_raw_transaction(Bytes::from(raw_tx_bytes)).await?;
+        let pending_tx = provider
+            .send_raw_transaction(Bytes::from(raw_tx_bytes))
+            .await?;
         let receipt = require_receipt(pending_tx.await?, "send_transaction")?;
         Ok(receipt.transaction_hash)
     }
@@ -340,16 +398,18 @@ impl BlockchainManager {
         from_address: Option<Address>,
         to_address: Option<Address>,
     ) -> Result<Vec<PaymentEvent>> {
-        let provider = self.providers.get(&chain_id)
+        let provider = self
+            .providers
+            .get(&chain_id)
             .ok_or_else(|| anyhow!("Provider not found for chain_id {}", chain_id))?;
 
         // Payment event signature: Payment(address indexed from, address indexed to, uint256 amount, string paymentReference, bool isRelayed)
         let payment_event_signature = "Payment(address,address,uint256,string,bool)";
-        let event_signature_hash = ethers::core::utils::keccak256(payment_event_signature.as_bytes());
+        let event_signature_hash =
+            ethers::core::utils::keccak256(payment_event_signature.as_bytes());
         let event_hash = H256::from(event_signature_hash);
 
-        let mut filter = Filter::new()
-            .topic0(event_hash);
+        let mut filter = Filter::new().topic0(event_hash);
 
         // Set block range
         if let Some(from) = from_block {
@@ -364,10 +424,12 @@ impl BlockchainManager {
         if let Ok(airchainpay_contract) = self.get_contract(chain_id, ContractType::AirChainPay) {
             contract_addresses.push(airchainpay_contract.address());
         }
-        if let Ok(airchainpay_token_contract) = self.get_contract(chain_id, ContractType::AirChainPayToken) {
+        if let Ok(airchainpay_token_contract) =
+            self.get_contract(chain_id, ContractType::AirChainPayToken)
+        {
             contract_addresses.push(airchainpay_token_contract.address());
         }
-        
+
         if !contract_addresses.is_empty() {
             filter = filter.address(contract_addresses);
         }
@@ -380,7 +442,9 @@ impl BlockchainManager {
             filter = filter.topic2(to_addr);
         }
 
-        let logs = provider.get_logs(&filter).await
+        let logs = provider
+            .get_logs(&filter)
+            .await
             .map_err(|e| anyhow!("Failed to fetch logs: {}", e))?;
 
         let mut events = Vec::new();
@@ -404,13 +468,27 @@ impl BlockchainManager {
 
         // Decode non-indexed parameters: amount, paymentReference, isRelayed
         let decoded = ethers::abi::decode(
-            &[ethers::abi::ParamType::Uint(256), ethers::abi::ParamType::String, ethers::abi::ParamType::Bool],
-            &log.data
-        ).map_err(|e| anyhow!("Failed to decode event data: {}", e))?;
+            &[
+                ethers::abi::ParamType::Uint(256),
+                ethers::abi::ParamType::String,
+                ethers::abi::ParamType::Bool,
+            ],
+            &log.data,
+        )
+        .map_err(|e| anyhow!("Failed to decode event data: {}", e))?;
 
-        let amount = decoded[0].clone().into_uint().ok_or_else(|| anyhow!("Invalid amount"))?;
-        let payment_reference = decoded[1].clone().into_string().ok_or_else(|| anyhow!("Invalid payment reference"))?;
-        let is_relayed = decoded[2].clone().into_bool().ok_or_else(|| anyhow!("Invalid isRelayed flag"))?;
+        let amount = decoded[0]
+            .clone()
+            .into_uint()
+            .ok_or_else(|| anyhow!("Invalid amount"))?;
+        let payment_reference = decoded[1]
+            .clone()
+            .into_string()
+            .ok_or_else(|| anyhow!("Invalid payment reference"))?;
+        let is_relayed = decoded[2]
+            .clone()
+            .into_bool()
+            .ok_or_else(|| anyhow!("Invalid isRelayed flag"))?;
 
         Ok(PaymentEvent {
             from,

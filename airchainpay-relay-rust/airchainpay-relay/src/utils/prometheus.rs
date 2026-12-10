@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 // Remove logger import and replace with simple logging
 // use crate::logger::Logger;
 
@@ -20,4 +20,4 @@ pub enum MetricType {
     Gauge,
     Histogram,
     Summary,
-} 
+}

@@ -1,14 +1,16 @@
 #![allow(dead_code, unused_variables)]
-use actix_web::{
-    Error, HttpResponse,
-    dev::{Service, Transform, ServiceRequest, ServiceResponse},
+use crate::utils::error_handler::{
+    CriticalPath, EnhancedErrorHandler, ErrorRecord, ErrorSeverity, ErrorType,
 };
-use std::sync::Arc;
-use crate::utils::error_handler::{ErrorType, ErrorSeverity, ErrorRecord, EnhancedErrorHandler, CriticalPath};
-use futures_util::future::{LocalBoxFuture, Ready, ready};
-use serde_json::json;
+use actix_web::{
+    dev::{Service, ServiceRequest, ServiceResponse, Transform},
+    Error, HttpResponse,
+};
 use chrono::Utc;
+use futures_util::future::{ready, LocalBoxFuture, Ready};
+use serde_json::json;
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct ErrorHandlingMiddleware {
@@ -58,7 +60,10 @@ where
     type Error = Error;
     type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -85,40 +90,49 @@ where
                 };
                 if error_handler.is_circuit_breaker_open(&critical_path).await {
                     println!("Circuit breaker open for component: {component}");
-                    return Ok(ServiceResponse::new(req.request().clone(), HttpResponse::ServiceUnavailable()
+                    return Ok(ServiceResponse::new(
+                        req.request().clone(),
+                        HttpResponse::ServiceUnavailable()
                             .json(json!({
                                 "error": "Service temporarily unavailable",
                                 "message": "Circuit breaker is open",
                                 "component": component,
                                 "timestamp": Utc::now().to_rfc3339(),
                                 "retry_after": 60,
-                            })).map_into_boxed_body()));
+                            }))
+                            .map_into_boxed_body(),
+                    ));
                 }
             }
 
             // Extract request information before calling service
             let request_info = req.request().clone();
-            
+
             // Execute the service with error handling
             match service.call(req).await {
                 Ok(response) => {
                     let duration = start_time.elapsed();
-                    println!("Request completed: {} {} - {}ms", method, path, duration.as_millis());
+                    println!(
+                        "Request completed: {} {} - {}ms",
+                        method,
+                        path,
+                        duration.as_millis()
+                    );
                     Ok(response.map_into_boxed_body())
                 }
                 Err(error) => {
                     let duration = start_time.elapsed();
                     let error_msg = error.to_string();
-                    
+
                     // Categorize and record the error
                     let severity = ErrorSeverity::High;
                     let category = ErrorType::Unknown;
-                    
+
                     let mut context = std::collections::HashMap::new();
                     context.insert("path".to_string(), path.clone());
                     context.insert("method".to_string(), method.clone());
                     context.insert("duration_ms".to_string(), duration.as_millis().to_string());
-                    
+
                     // Record error in error handler
                     let error_record = ErrorRecord {
                         id: uuid::Uuid::new_v4().to_string(),
@@ -146,57 +160,55 @@ where
                     let error_response = match severity {
                         ErrorSeverity::Critical => {
                             println!("CRITICAL ERROR in {method} {path}: {error_msg}");
-                            HttpResponse::InternalServerError()
-                                .json(json!({
-                                    "error": "Internal server error",
-                                    "message": "A critical error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::InternalServerError().json(json!({
+                                "error": "Internal server error",
+                                "message": "A critical error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
                         ErrorSeverity::High => {
                             println!("HIGH SEVERITY ERROR in {method} {path}: {error_msg}");
-                            HttpResponse::InternalServerError()
-                                .json(json!({
-                                    "error": "Service error",
-                                    "message": "A high severity error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::InternalServerError().json(json!({
+                                "error": "Service error",
+                                "message": "A high severity error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
                         ErrorSeverity::Medium => {
                             println!("MEDIUM SEVERITY ERROR in {method} {path}: {error_msg}");
-                            HttpResponse::BadRequest()
-                                .json(json!({
-                                    "error": "Request error",
-                                    "message": "A medium severity error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::BadRequest().json(json!({
+                                "error": "Request error",
+                                "message": "A medium severity error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
                         ErrorSeverity::Low => {
                             println!("LOW SEVERITY ERROR in {method} {path}: {error_msg}");
-                            HttpResponse::BadRequest()
-                                .json(json!({
-                                    "error": "Request error",
-                                    "message": "A low severity error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::BadRequest().json(json!({
+                                "error": "Request error",
+                                "message": "A low severity error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
                         ErrorSeverity::Fatal => {
                             println!("FATAL ERROR in {method} {path}: {error_msg}");
-                            HttpResponse::InternalServerError()
-                                .json(json!({
-                                    "error": "Fatal error occurred",
-                                    "message": "A fatal error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::InternalServerError().json(json!({
+                                "error": "Fatal error occurred",
+                                "message": "A fatal error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
                     };
 
-                    Ok(ServiceResponse::new(request_info, error_response.map_into_boxed_body()))
+                    Ok(ServiceResponse::new(
+                        request_info,
+                        error_response.map_into_boxed_body(),
+                    ))
                 }
             }
         })
@@ -217,7 +229,9 @@ pub fn is_critical_endpoint(path: &str) -> bool {
         "/audit",
     ];
 
-    critical_paths.iter().any(|critical_path| path.starts_with(critical_path))
+    critical_paths
+        .iter()
+        .any(|critical_path| path.starts_with(critical_path))
 }
 
 /// Extract component name from path for circuit breaker
@@ -249,8 +263,9 @@ pub async fn global_error_handler(error: Error) -> HttpResponse {
     println!("Unhandled error: {error_msg}");
 
     // In production, don't expose internal error details
-    let is_development = std::env::var("RUST_ENV").unwrap_or_else(|_| "development".to_string()) == "development";
-    
+    let is_development =
+        std::env::var("RUST_ENV").unwrap_or_else(|_| "development".to_string()) == "development";
+
     let response_body = if is_development {
         json!({
             "error": "Internal server error",
@@ -356,20 +371,22 @@ pub mod error_utils {
             Ok(value) => Ok(value),
             Err(error) => {
                 let error_msg = error.to_string();
-                
+
                 // Categorize blockchain errors
-                let category = if error_msg.contains("network") || error_msg.contains("connection") {
+                let category = if error_msg.contains("network") || error_msg.contains("connection")
+                {
                     ErrorType::Network
                 } else {
                     // All other blockchain-related errors (gas, nonce, etc.)
                     ErrorType::Blockchain
                 };
 
-                let severity = if error_msg.contains("timeout") || error_msg.contains("connection refused") {
-                    ErrorSeverity::High
-                } else {
-                    ErrorSeverity::Medium
-                };
+                let severity =
+                    if error_msg.contains("timeout") || error_msg.contains("connection refused") {
+                        ErrorSeverity::High
+                    } else {
+                        ErrorSeverity::Medium
+                    };
 
                 let mut context = std::collections::HashMap::new();
                 context.insert("operation".to_string(), operation.to_string());
@@ -415,20 +432,21 @@ pub mod error_utils {
             Ok(value) => Ok(value),
             Err(error) => {
                 let error_msg = error.to_string();
-                
+
                 let category = if error_msg.contains("disk") || error_msg.contains("space") {
                     ErrorType::System
                 } else {
                     ErrorType::Database
                 };
 
-                let severity = if error_msg.contains("disk full") || error_msg.contains("permission denied") {
-                    ErrorSeverity::Critical
-                } else if error_msg.contains("file not found") {
-                    ErrorSeverity::Medium
-                } else {
-                    ErrorSeverity::High
-                };
+                let severity =
+                    if error_msg.contains("disk full") || error_msg.contains("permission denied") {
+                        ErrorSeverity::Critical
+                    } else if error_msg.contains("file not found") {
+                        ErrorSeverity::Medium
+                    } else {
+                        ErrorSeverity::High
+                    };
 
                 let mut context = std::collections::HashMap::new();
                 context.insert("operation".to_string(), operation.to_string());

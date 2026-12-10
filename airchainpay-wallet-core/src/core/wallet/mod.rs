@@ -1,12 +1,12 @@
 //! Wallet management functionality for the wallet core
-//! 
+//!
 //! This module handles wallet creation, management, and operations.
 
 use crate::domain::{SecureWallet, WalletBalance};
 use crate::shared::error::WalletError;
-use crate::shared::types::{Network, Transaction, SignedTransaction};
-use reqwest::Client;
+use crate::shared::types::{Network, SignedTransaction, Transaction};
 use ethers::types::U256;
+use reqwest::Client;
 
 /// Wallet manager for handling multiple wallets
 pub struct WalletManager {
@@ -86,8 +86,12 @@ pub(crate) async fn fetch_native_balance(
 impl WalletManager {
     pub fn new() -> Self {
         Self {
-            wallets: std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new())),
-            balances: std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new())),
+            wallets: std::sync::Arc::new(
+                tokio::sync::RwLock::new(std::collections::HashMap::new()),
+            ),
+            balances: std::sync::Arc::new(tokio::sync::RwLock::new(
+                std::collections::HashMap::new(),
+            )),
         }
     }
 
@@ -121,19 +125,27 @@ impl WalletManager {
         // Persist in manager state
         {
             let mut wallets = self.wallets.write().await;
-            wallets.insert(wallet_id.to_string(), SecureWallet::new(
-                wallet.id.clone(),
-                wallet.name.clone(),
-                wallet.address.clone(),
-                wallet.network.clone(),
-            ));
+            wallets.insert(
+                wallet_id.to_string(),
+                SecureWallet::new(
+                    wallet.id.clone(),
+                    wallet.name.clone(),
+                    wallet.address.clone(),
+                    wallet.network.clone(),
+                ),
+            );
         }
 
         // Initialize balance cache with zero until on-chain fetch updates it
         {
             let mut balances = self.balances.write().await;
             let currency = network.native_currency().to_string();
-            let balance = WalletBalance::new(wallet_id.to_string(), network.clone(), "0".to_string(), currency);
+            let balance = WalletBalance::new(
+                wallet_id.to_string(),
+                network.clone(),
+                "0".to_string(),
+                currency,
+            );
             balances.insert(wallet_id.to_string(), balance);
         }
 
@@ -179,19 +191,27 @@ impl WalletManager {
         // Persist in manager state
         {
             let mut wallets = self.wallets.write().await;
-            wallets.insert(wallet_id.to_string(), SecureWallet::new(
-                wallet.id.clone(),
-                wallet.name.clone(),
-                wallet.address.clone(),
-                wallet.network.clone(),
-            ));
+            wallets.insert(
+                wallet_id.to_string(),
+                SecureWallet::new(
+                    wallet.id.clone(),
+                    wallet.name.clone(),
+                    wallet.address.clone(),
+                    wallet.network.clone(),
+                ),
+            );
         }
 
         // Initialize balance cache with zero until on-chain fetch updates it
         {
             let mut balances = self.balances.write().await;
             let currency = network.native_currency().to_string();
-            let balance = WalletBalance::new(wallet_id.to_string(), network.clone(), "0".to_string(), currency);
+            let balance = WalletBalance::new(
+                wallet_id.to_string(),
+                network.clone(),
+                "0".to_string(),
+                currency,
+            );
             balances.insert(wallet_id.to_string(), balance);
         }
 
@@ -201,24 +221,29 @@ impl WalletManager {
     /// Get a wallet by ID
     pub async fn get_wallet(&self, wallet_id: &str) -> Result<SecureWallet, WalletError> {
         let wallets = self.wallets.read().await;
-        wallets.get(wallet_id)
-            .map(|w| SecureWallet::new(
-                w.id.clone(),
-                w.name.clone(),
-                w.address.clone(),
-                w.network.clone(),
-            ))
-            .ok_or_else(|| WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id)))
+        wallets
+            .get(wallet_id)
+            .map(|w| {
+                SecureWallet::new(
+                    w.id.clone(),
+                    w.name.clone(),
+                    w.address.clone(),
+                    w.network.clone(),
+                )
+            })
+            .ok_or_else(|| {
+                WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id))
+            })
     }
-    
+
     /// Get wallet balance (queries RPC by network and updates cache)
     pub async fn get_balance(&self, wallet_id: &str) -> Result<String, WalletError> {
         // Resolve wallet, network, and address
         let (address, network) = {
             let wallets = self.wallets.read().await;
-            let wallet = wallets
-                .get(wallet_id)
-                .ok_or_else(|| WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id)))?;
+            let wallet = wallets.get(wallet_id).ok_or_else(|| {
+                WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id))
+            })?;
             (wallet.address.clone(), wallet.network.clone())
         };
 
@@ -229,7 +254,12 @@ impl WalletManager {
         {
             let mut balances = self.balances.write().await;
             let currency = network.native_currency().to_string();
-            let balance = WalletBalance::new(wallet_id.to_string(), network.clone(), dec_balance.clone(), currency);
+            let balance = WalletBalance::new(
+                wallet_id.to_string(),
+                network.clone(),
+                dec_balance.clone(),
+                currency,
+            );
             balances.insert(wallet_id.to_string(), balance);
         }
 
@@ -237,33 +267,44 @@ impl WalletManager {
     }
 
     /// Sign a message using a wallet's private key
-    pub async fn sign_message(&self, wallet_id: &str, message: &str) -> Result<String, WalletError> {
+    pub async fn sign_message(
+        &self,
+        wallet_id: &str,
+        message: &str,
+    ) -> Result<String, WalletError> {
         // Get secure storage and key manager
         let file_storage = crate::infrastructure::platform::FileStorage::new()?;
         let key_manager = crate::core::crypto::keys::KeyManager::new(&file_storage);
-        
+
         // Get private key reference (does not load key into memory)
         let key_id = format!("wallet_key_{}", wallet_id);
         let private_key = key_manager.get_private_key(&key_id)?;
-        
+
         // Sign message without loading private key into memory
         key_manager.sign_message(&private_key, message)
     }
 
     /// Sign and broadcast a transaction using the wallet's private key
-    pub async fn send_transaction(&self, wallet_id: &str, transaction: Transaction) -> Result<SignedTransaction, WalletError> {
+    pub async fn send_transaction(
+        &self,
+        wallet_id: &str,
+        transaction: Transaction,
+    ) -> Result<SignedTransaction, WalletError> {
         // Resolve wallet and network
         let (network, rpc_url) = {
             let wallets = self.wallets.read().await;
-            let wallet = wallets.get(wallet_id)
-                .ok_or_else(|| WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id)))?;
+            let wallet = wallets.get(wallet_id).ok_or_else(|| {
+                WalletError::wallet_not_found(format!("Wallet not found: {}", wallet_id))
+            })?;
             let rpc = wallet.network.rpc_url().to_string();
             (wallet.network.clone(), rpc)
         };
 
         // Validate chain id alignment
         if transaction.chain_id != network.chain_id() {
-            return Err(WalletError::validation("Transaction chain_id does not match wallet network"));
+            return Err(WalletError::validation(
+                "Transaction chain_id does not match wallet network",
+            ));
         }
 
         // Prepare signing/storage
@@ -283,13 +324,22 @@ impl WalletManager {
     }
 
     /// Get transaction history
-    pub async fn get_transaction_history(&self, _wallet_id: &str) -> Result<Vec<SignedTransaction>, WalletError> {
+    pub async fn get_transaction_history(
+        &self,
+        _wallet_id: &str,
+    ) -> Result<Vec<SignedTransaction>, WalletError> {
         // Transaction history requires an indexer or third-party API; JSON-RPC alone cannot query by address efficiently.
-        Err(WalletError::not_implemented("Transaction history requires an indexer; not supported via JSON-RPC only"))
+        Err(WalletError::not_implemented(
+            "Transaction history requires an indexer; not supported via JSON-RPC only",
+        ))
     }
 
     /// Update wallet balance (uses wallet's configured network and currency)
-    pub async fn update_balance(&self, wallet_id: &str, balance: String) -> Result<(), WalletError> {
+    pub async fn update_balance(
+        &self,
+        wallet_id: &str,
+        balance: String,
+    ) -> Result<(), WalletError> {
         let (network, currency) = {
             let wallets = self.wallets.read().await;
             if let Some(wallet) = wallets.get(wallet_id) {
@@ -304,12 +354,7 @@ impl WalletManager {
         };
 
         let mut balances = self.balances.write().await;
-        let wallet_balance = WalletBalance::new(
-            wallet_id.to_string(),
-            network,
-            balance,
-            currency,
-        );
+        let wallet_balance = WalletBalance::new(wallet_id.to_string(), network, balance, currency);
         balances.insert(wallet_id.to_string(), wallet_balance);
         Ok(())
     }
@@ -318,7 +363,6 @@ impl WalletManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[tokio::test]
     async fn test_wallet_manager_creation() {
@@ -330,15 +374,19 @@ mod tests {
     #[tokio::test]
     async fn test_wallet_balance_update() {
         let manager = WalletManager::new();
-        
+
         // Create a test wallet first
-        let _wallet = manager.create_wallet("test_wallet", "Test Wallet", Network::CoreTestnet).await
+        let _wallet = manager
+            .create_wallet("test_wallet", "Test Wallet", Network::CoreTestnet)
+            .await
             .expect("Failed to create test wallet");
-        
+
         // Update the balance
-        manager.update_balance("test_wallet", "1000000".to_string()).await
+        manager
+            .update_balance("test_wallet", "1000000".to_string())
+            .await
             .expect("Failed to update wallet balance");
-        
+
         // Get the balance from cache (not from blockchain)
         let balances = manager.balances.read().await;
         if let Some(balance) = balances.get("test_wallet") {
@@ -359,7 +407,11 @@ mod tests {
     /// built-in default (Core Testnet / Base Sepolia) regardless of env state.
     #[test]
     fn resolve_rpc_url_uses_defaults_for_known_networks() {
-        assert!(resolve_rpc_url(&Network::CoreTestnet).unwrap().starts_with("http"));
-        assert!(resolve_rpc_url(&Network::BaseSepolia).unwrap().starts_with("http"));
+        assert!(resolve_rpc_url(&Network::CoreTestnet)
+            .unwrap()
+            .starts_with("http"));
+        assert!(resolve_rpc_url(&Network::BaseSepolia)
+            .unwrap()
+            .starts_with("http"));
     }
 }

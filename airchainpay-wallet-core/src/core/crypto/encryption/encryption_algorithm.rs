@@ -3,4 +3,4 @@
 pub enum EncryptionAlgorithm {
     AES256GCM,
     ChaCha20Poly1305,
-} 
+}

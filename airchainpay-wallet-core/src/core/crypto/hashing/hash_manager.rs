@@ -1,7 +1,7 @@
-use crate::shared::WalletResult;
-use sha2::{Sha256, Sha512, Digest};
-use sha3::{Keccak256, Keccak512};
 use super::HashAlgorithm;
+use crate::shared::WalletResult;
+use sha2::{Digest, Sha256, Sha512};
+use sha3::{Keccak256, Keccak512};
 
 /// Hash manager
 pub struct HashManager;
@@ -94,7 +94,7 @@ mod tests {
     fn test_sha256() {
         let manager = HashManager::new();
         let data = b"Hello, World!";
-        
+
         let hash = manager.sha256(data).unwrap();
         assert_eq!(hash.len(), 32);
         assert_ne!(hash, data);
@@ -104,7 +104,7 @@ mod tests {
     fn test_sha512() {
         let manager = HashManager::new();
         let data = b"Hello, World!";
-        
+
         let hash = manager.sha512(data).unwrap();
         assert_eq!(hash.len(), 64);
         assert_ne!(hash, data);
@@ -114,7 +114,7 @@ mod tests {
     fn test_keccak256() {
         let manager = HashManager::new();
         let data = b"Hello, World!";
-        
+
         let hash = manager.keccak256(data).unwrap();
         assert_eq!(hash.len(), 32);
         assert_ne!(hash, data);
@@ -124,7 +124,7 @@ mod tests {
     fn test_double_sha256() {
         let manager = HashManager::new();
         let data = b"Hello, World!";
-        
+
         let hash = manager.double_sha256(data).unwrap();
         assert_eq!(hash.len(), 32);
         assert_ne!(hash, data);
@@ -134,12 +134,12 @@ mod tests {
     fn test_empty_data() {
         let manager = HashManager::new();
         let data = b"";
-        
+
         let sha256_hash = manager.sha256(data).unwrap();
         let sha512_hash = manager.sha512(data).unwrap();
         let keccak_hash = manager.keccak256(data).unwrap();
         let double_sha256_hash = manager.double_sha256(data).unwrap();
-        
+
         assert_eq!(sha256_hash.len(), 32);
         assert_eq!(sha512_hash.len(), 64);
         assert_eq!(keccak_hash.len(), 32);
@@ -150,15 +150,15 @@ mod tests {
     fn test_large_data() {
         let manager = HashManager::new();
         let data = b"x".repeat(1000);
-        
+
         let sha256_hash = manager.sha256(&data).unwrap();
         let sha512_hash = manager.sha512(&data).unwrap();
         let keccak_hash = manager.keccak256(&data).unwrap();
         let double_sha256_hash = manager.double_sha256(&data).unwrap();
-        
+
         assert_eq!(sha256_hash.len(), 32);
         assert_eq!(sha512_hash.len(), 64);
         assert_eq!(keccak_hash.len(), 32);
         assert_eq!(double_sha256_hash.len(), 32);
     }
-} 
+}

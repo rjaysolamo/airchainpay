@@ -1,8 +1,8 @@
+use chrono::{Duration, Utc};
+use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use jsonwebtoken::{encode, decode, Header, Validation, EncodingKey, DecodingKey};
-use chrono::{Utc, Duration};
-use rand::Rng;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthRequest {
@@ -26,9 +26,7 @@ pub struct Claims {
 }
 
 #[derive(Debug, Clone)]
-pub struct AuthManager {
-
-}
+pub struct AuthManager {}
 
 impl Default for AuthManager {
     fn default() -> Self {
@@ -38,9 +36,7 @@ impl Default for AuthManager {
 
 impl AuthManager {
     pub fn new() -> Self {
-        Self {
-
-        }
+        Self {}
     }
 
     /// Generate a secure JWT secret
@@ -107,7 +103,10 @@ impl AuthManager {
     }
 
     /// Verify a JWT token against an explicit secret.
-    pub fn verify_jwt_token_with_secret(token: &str, secret: &str) -> Result<Claims, Box<dyn std::error::Error>> {
+    pub fn verify_jwt_token_with_secret(
+        token: &str,
+        secret: &str,
+    ) -> Result<Claims, Box<dyn std::error::Error>> {
         let token_data = decode::<Claims>(
             token,
             &DecodingKey::from_secret(secret.as_ref()),
@@ -122,36 +121,45 @@ impl AuthManager {
     /// Generate secure secrets for production
     pub fn generate_production_secrets() -> HashMap<String, String> {
         let mut secrets = HashMap::new();
-        
+
         // Generate JWT secret
         secrets.insert("JWT_SECRET".to_string(), Self::generate_jwt_secret());
-        
+
         // Generate API key
         secrets.insert("API_KEY".to_string(), Self::generate_random_string(32));
-        
+
         // Generate database password
-        secrets.insert("DATABASE_PASSWORD".to_string(), Self::generate_random_string(16));
-        
+        secrets.insert(
+            "DATABASE_PASSWORD".to_string(),
+            Self::generate_random_string(16),
+        );
+
         // Generate Redis password
-        secrets.insert("REDIS_PASSWORD".to_string(), Self::generate_random_string(16));
-        
+        secrets.insert(
+            "REDIS_PASSWORD".to_string(),
+            Self::generate_random_string(16),
+        );
+
         // Generate encryption key
-        secrets.insert("ENCRYPTION_KEY".to_string(), Self::generate_random_string(32));
-        
+        secrets.insert(
+            "ENCRYPTION_KEY".to_string(),
+            Self::generate_random_string(32),
+        );
+
         secrets
     }
 
     /// Generate random string
     fn generate_random_string(length: usize) -> String {
         let mut rng = rand::rng();
-        let chars: Vec<char> = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".chars().collect();
-        
+        let chars: Vec<char> = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            .chars()
+            .collect();
+
         (0..length)
             .map(|_| chars[rng.random_range(0..chars.len())])
             .collect()
     }
-
-
 }
 
 /// Constant-time byte-slice equality.
@@ -195,7 +203,7 @@ mod tests {
     fn test_jwt_secret_generation() {
         let secret1 = AuthManager::generate_jwt_secret();
         let secret2 = AuthManager::generate_jwt_secret();
-        
+
         assert_eq!(secret1.len(), 128); // 64 bytes = 128 hex chars
         assert_ne!(secret1, secret2); // Should be different each time
     }
@@ -203,15 +211,18 @@ mod tests {
     #[test]
     fn test_jwt_token_generation_and_verification() {
         // Set a consistent JWT secret for this test
-        std::env::set_var("JWT_SECRET", "test_secret_for_jwt_verification_1234567890abcdef");
-        
+        std::env::set_var(
+            "JWT_SECRET",
+            "test_secret_for_jwt_verification_1234567890abcdef",
+        );
+
         let token = AuthManager::generate_jwt_token("test_device", "device");
         assert!(!token.is_empty());
-        
+
         let claims = AuthManager::verify_jwt_token(&token).unwrap();
         assert_eq!(claims.sub, "test_device");
         assert_eq!(claims.typ, "device");
-        
+
         // Clean up
         std::env::remove_var("JWT_SECRET");
     }
@@ -219,17 +230,17 @@ mod tests {
     #[test]
     fn test_production_secrets_generation() {
         let secrets = AuthManager::generate_production_secrets();
-        
+
         assert!(secrets.contains_key("JWT_SECRET"));
         assert!(secrets.contains_key("API_KEY"));
         assert!(secrets.contains_key("DATABASE_PASSWORD"));
         assert!(secrets.contains_key("REDIS_PASSWORD"));
         assert!(secrets.contains_key("ENCRYPTION_KEY"));
-        
+
         assert_eq!(secrets["JWT_SECRET"].len(), 128);
-        assert_eq!(secrets["API_KEY"].len(), 32); 
+        assert_eq!(secrets["API_KEY"].len(), 32);
         assert_eq!(secrets["DATABASE_PASSWORD"].len(), 16);
         assert_eq!(secrets["REDIS_PASSWORD"].len(), 16);
         assert_eq!(secrets["ENCRYPTION_KEY"].len(), 32);
     }
-} 
+}

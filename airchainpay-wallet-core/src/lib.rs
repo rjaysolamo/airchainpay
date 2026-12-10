@@ -1,38 +1,38 @@
 //! AirChainPay Wallet Core
-//! 
+//!
 //! Secure wallet core for AirChainPay.
 //! Handles all cryptographic operations and sensitive data management in Rust.
-//! 
+//!
 //! ## Architecture
-//! 
+//!
 //! This library follows a simplified architecture focused on core functionality:
-//! 
+//!
 //! - **Core**: Wallet management, crypto, storage, transactions, BLE
 //! - **Domain**: Entities and business logic
 //! - **Shared**: Common types, constants, and utilities
-//! 
+//!
 //! ## Security Features
-//! 
+//!
 //! - Zero memory exposure for sensitive data
 //! - Hardware-backed secure storage
 //! - Industry-standard cryptographic algorithms
 //! - Compile-time memory safety guarantees
-//! 
+//!
 //! ## Usage
-//! 
+//!
 //! ```rust
 //! use airchainpay_wallet_core::{
 //!     wallet::WalletManager,
 //!     storage::SecureStorage,
 //! };
-//! 
+//!
 //! // Initialize the wallet core
 //! let wallet_manager = WalletManager::new();
 //! let storage = SecureStorage::new();
-//! 
+//!
 //! // Create a new wallet
 //! let wallet = wallet_manager.create_wallet("Wallet Successfully Created".to_string(), Network::CoreTestnet).await?;
-//! 
+//!
 //! // Sign a transaction
 //! let signature = wallet_manager.sign_message(&wallet, "Transaction Signed Succesfully").await?;
 //! ```
@@ -43,45 +43,44 @@ use std::env;
 // Re-export main modules for easy access
 pub mod core;
 pub mod domain;
-pub mod shared;
 pub mod infrastructure;
+pub mod shared;
 // Re-export main types and traits
-use shared::error::WalletError;
 use crate::core::storage::StorageManager;
 use crate::shared::types::WalletBackupInfo;
+use shared::error::WalletError;
 
 // Re-export specific components
-pub use core::wallet::WalletManager;
+pub use core::ble::BLESecurityManager;
 pub use core::storage::SecureStorage;
 pub use core::transactions::TransactionManager;
-pub use core::ble::BLESecurityManager;
+pub use core::wallet::WalletManager;
 
 // Re-export offline sequence-lock / hardware-backed logical nonce API
 pub use core::nonce::{
-    OfflinePayment, OfflinePaymentInput, OfflineQueue, OfflineQueueEntry,
-    OfflineSequenceManager, SignedOfflinePayment,
+    OfflinePayment, OfflinePaymentInput, OfflineQueue, OfflineQueueEntry, OfflineSequenceManager,
+    SignedOfflinePayment,
 };
-
 
 // Re-export domain entities
 pub use crate::domain::Wallet;
-pub use shared::types::{Transaction, TokenInfo, Network};
+pub use shared::types::{Network, TokenInfo, Transaction};
 
 // Re-export shared types
-pub use shared::types::WalletBackup;
+pub use shared::types::Balance;
 pub use shared::types::SignedTransaction;
 pub use shared::types::TransactionHash;
-pub use shared::types::Balance;
+pub use shared::types::WalletBackup;
 
 // Initialize logging and configuration
 pub fn init() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize logging
     env_logger::init();
-    
+
     // Initialize core modules
     tokio::runtime::Runtime::new()?.block_on(async {
         // core::init().await?;
-    Ok(())
+        Ok(())
     })
 }
 
@@ -107,8 +106,8 @@ pub async fn init_wallet_core() -> Result<WalletCore, WalletError> {
     let storage = StorageManager::new();
 
     // Read default network selection
-    let default_network = env::var("WALLET_CORE_DEFAULT_NETWORK")
-        .unwrap_or_else(|_| "core_testnet".to_string());
+    let default_network =
+        env::var("WALLET_CORE_DEFAULT_NETWORK").unwrap_or_else(|_| "core_testnet".to_string());
 
     // Read RPC URLs for supported networks
     // Read from environment variables; fall back to known defaults where safe
@@ -125,10 +124,18 @@ pub async fn init_wallet_core() -> Result<WalletCore, WalletError> {
     let rpc_url = match default_network.as_str() {
         "base_sepolia" => base_sepolia_url,
         "lisk_sepolia" => {
-            if lisk_sepolia_url.is_empty() { "".to_string() } else { lisk_sepolia_url }
+            if lisk_sepolia_url.is_empty() {
+                "".to_string()
+            } else {
+                lisk_sepolia_url
+            }
         }
         "holesky" => {
-            if holesky_url.is_empty() { "".to_string() } else { holesky_url }
+            if holesky_url.is_empty() {
+                "".to_string()
+            } else {
+                holesky_url
+            }
         }
         _ => core_testnet_url,
     };
@@ -151,8 +158,16 @@ pub struct WalletCore {
 
 impl WalletCore {
     /// Create a new wallet
-    pub async fn create_wallet(&self, wallet_id: &str, name: &str, network: Network) -> Result<Wallet, WalletError> {
-        let secure_wallet = self.wallet_manager.create_wallet(wallet_id, name, network).await?;
+    pub async fn create_wallet(
+        &self,
+        wallet_id: &str,
+        name: &str,
+        network: Network,
+    ) -> Result<Wallet, WalletError> {
+        let secure_wallet = self
+            .wallet_manager
+            .create_wallet(wallet_id, name, network)
+            .await?;
         Ok(Wallet::from(secure_wallet))
     }
 
@@ -176,7 +191,11 @@ impl WalletCore {
         Ok(Wallet::from(wallet))
     }
 
-    pub async fn sign_message(&self, wallet: &Wallet, message: &str) -> Result<String, WalletError> {
+    pub async fn sign_message(
+        &self,
+        wallet: &Wallet,
+        message: &str,
+    ) -> Result<String, WalletError> {
         self.wallet_manager.sign_message(&wallet.id, message).await
     }
 
@@ -184,12 +203,20 @@ impl WalletCore {
         self.wallet_manager.get_balance(&wallet.id).await
     }
 
-    pub async fn backup_wallet(&self, wallet: &Wallet, password: &str) -> Result<WalletBackup, WalletError> {
+    pub async fn backup_wallet(
+        &self,
+        wallet: &Wallet,
+        password: &str,
+    ) -> Result<WalletBackup, WalletError> {
         let backup_info = self.storage.backup_wallet(wallet, password).await?;
         Ok(WalletBackup::from(backup_info))
     }
 
-    pub async fn restore_wallet(&self, backup: &WalletBackup, password: &str) -> Result<Wallet, WalletError> {
+    pub async fn restore_wallet(
+        &self,
+        backup: &WalletBackup,
+        password: &str,
+    ) -> Result<Wallet, WalletError> {
         let backup_info = WalletBackupInfo::from(backup.clone());
         self.storage.restore_wallet(&backup_info, password).await
     }
@@ -206,19 +233,23 @@ impl Drop for WalletCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[tokio::test]
     async fn test_wallet_core_initialization() {
-        let _core = init_wallet_core().await
+        let _core = init_wallet_core()
+            .await
             .expect("Failed to initialize wallet core");
         assert!(true); // Basic initialization test
     }
-    
+
     #[tokio::test]
     async fn test_wallet_creation() {
-        let _core = init_wallet_core().await
+        let _core = init_wallet_core()
+            .await
             .expect("Failed to initialize wallet core");
-        let wallet = _core.create_wallet("test_wallet_id", "Test Wallet", Network::CoreTestnet).await
+        let wallet = _core
+            .create_wallet("test_wallet_id", "Test Wallet", Network::CoreTestnet)
+            .await
             .expect("Failed to create test wallet");
         assert_eq!(wallet.name, "Test Wallet");
     }
@@ -231,12 +262,15 @@ mod tests {
     /// exactly this address (deterministic derivation) rather than a random one.
     #[tokio::test]
     async fn test_import_wallet_is_deterministic_and_correct() {
-        let core = init_wallet_core().await
+        let core = init_wallet_core()
+            .await
             .expect("Failed to initialize wallet core");
 
         let seed_phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
-        let wallet = core.import_wallet(seed_phrase).await
+        let wallet = core
+            .import_wallet(seed_phrase)
+            .await
             .expect("Failed to import wallet from seed phrase");
 
         assert_eq!(
@@ -246,16 +280,24 @@ mod tests {
         );
 
         // Importing the same seed again must yield the same address.
-        let wallet2 = core.import_wallet(seed_phrase).await
+        let wallet2 = core
+            .import_wallet(seed_phrase)
+            .await
             .expect("Failed to import wallet from seed phrase (second time)");
-        assert_eq!(wallet.address.to_lowercase(), wallet2.address.to_lowercase());
+        assert_eq!(
+            wallet.address.to_lowercase(),
+            wallet2.address.to_lowercase()
+        );
     }
 
     #[tokio::test]
     async fn test_import_wallet_rejects_invalid_seed_phrase() {
-        let core = init_wallet_core().await
+        let core = init_wallet_core()
+            .await
             .expect("Failed to initialize wallet core");
-        let result = core.import_wallet("not a valid bip39 mnemonic at all").await;
+        let result = core
+            .import_wallet("not a valid bip39 mnemonic at all")
+            .await;
         assert!(result.is_err(), "invalid seed phrase must be rejected");
     }
 }

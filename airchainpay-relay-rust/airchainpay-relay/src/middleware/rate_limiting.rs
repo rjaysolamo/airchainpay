@@ -1,15 +1,15 @@
 #![allow(dead_code, unused_variables)]
+use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::{
     dev::{Service, Transform},
     Error, HttpResponse,
 };
-use std::sync::Arc;
-use tokio::sync::RwLock;
-use std::collections::HashMap;
-use std::time::{Instant, Duration};
-use futures_util::future::{LocalBoxFuture, Ready};
-use actix_web::dev::{ServiceRequest, ServiceResponse};
 use futures_util::future::ready;
+use futures_util::future::{LocalBoxFuture, Ready};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 #[derive(Debug, Clone)]
 pub struct RateLimitEntry {
@@ -78,7 +78,10 @@ where
     type Error = Error;
     type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -90,7 +93,9 @@ where
         let limits = Arc::clone(&self.limits);
 
         Box::pin(async move {
-            let client_ip = req.connection_info().peer_addr()
+            let client_ip = req
+                .connection_info()
+                .peer_addr()
                 .unwrap_or("unknown")
                 .to_string();
 
@@ -114,7 +119,7 @@ where
                                     "error": "Rate limit exceeded (burst)",
                                     "retry_after": entry.reset_time.duration_since(now).as_secs()
                                 }))
-                                .map_into_boxed_body()
+                                .map_into_boxed_body(),
                         ));
                     }
 
@@ -126,7 +131,7 @@ where
                                     "error": "Rate limit exceeded",
                                     "retry_after": entry.reset_time.duration_since(now).as_secs()
                                 }))
-                                .map_into_boxed_body()
+                                .map_into_boxed_body(),
                         ));
                     }
 
@@ -134,11 +139,14 @@ where
                     entry.burst_count += 1;
                 }
             } else {
-                limits_guard.insert(client_ip.to_string(), RateLimitEntry {
-                    count: 1,
-                    reset_time: now + window_size,
-                    burst_count: 1,
-                });
+                limits_guard.insert(
+                    client_ip.to_string(),
+                    RateLimitEntry {
+                        count: 1,
+                        reset_time: now + window_size,
+                        burst_count: 1,
+                    },
+                );
             }
 
             // Call the inner service
@@ -340,11 +348,14 @@ pub mod utils {
                 false
             }
         } else {
-            limits.insert(client_ip.to_string(), RateLimitEntry {
-                count: 1,
-                reset_time: now + window_size,
-                burst_count: 1,
-            });
+            limits.insert(
+                client_ip.to_string(),
+                RateLimitEntry {
+                    count: 1,
+                    reset_time: now + window_size,
+                    burst_count: 1,
+                },
+            );
             false
         }
     }

@@ -21,9 +21,9 @@ mod tests {
             nonce: vec![5, 6, 7, 8],
             tag: vec![9, 10, 11, 12],
         };
-        
+
         assert_eq!(data.ciphertext.len(), 4);
         assert_eq!(data.nonce.len(), 4);
         assert_eq!(data.tag.len(), 4);
     }
-} 
+}

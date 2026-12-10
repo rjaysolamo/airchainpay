@@ -1,17 +1,17 @@
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Utc};
+use notify::Watcher;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
+use std::fs;
+use std::path::Path;
 use std::str::FromStr;
+use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{RwLock, watch};
+use tokio::sync::{watch, RwLock};
 use tokio::time::sleep;
-use std::path::Path;
-use std::fs;
-use anyhow::{Result, anyhow};
-use std::sync::mpsc::channel;
-use chrono::{DateTime, Utc};
-use notify::Watcher;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChainConfig {
@@ -163,10 +163,11 @@ pub struct DynamicConfigManager {
 impl DynamicConfigManager {
     pub fn new() -> Result<Self> {
         let config = Config::new()?;
-        let config_file_path = env::var("CONFIG_FILE").unwrap_or_else(|_| "config.json".to_string());
-        
+        let config_file_path =
+            env::var("CONFIG_FILE").unwrap_or_else(|_| "config.json".to_string());
+
         let (reload_sender, reload_receiver) = watch::channel(false);
-        
+
         let manager = Self {
             config: Arc::new(RwLock::new(config)),
             config_watcher: None,
@@ -175,55 +176,56 @@ impl DynamicConfigManager {
             config_file_path: config_file_path.clone(),
             environment: env::var("RUST_ENV").unwrap_or_else(|_| "development".to_string()),
         };
-        
+
         // Start file watcher if config file exists
         if Path::new(&config_file_path).exists() {
             manager.start_file_watcher()?;
         }
-        
+
         Ok(manager)
     }
-    
+
     pub async fn get_config(&self) -> Config {
         self.config.read().await.clone()
     }
-    
+
     pub async fn update_config(&self, new_config: Config) -> Result<()> {
         // Validate the new configuration
         new_config.validate()?;
-        
+
         // Update the configuration
         let mut config = self.config.write().await;
         *config = new_config;
-        
+
         // Notify reload
         let _ = self.reload_sender.send(true);
-        
+
         println!("Configuration updated successfully");
         Ok(())
     }
-    
+
     pub async fn reload_config(&self) -> Result<()> {
         let new_config = Config::new()?;
         self.update_config(new_config).await
     }
-    
 
-    
     pub fn start_file_watcher(&self) -> Result<()> {
         let config_file_path = self.config_file_path.clone();
         let reload_sender = self.reload_sender.clone();
-        
+
         // Create a channel to receive the events.
         let (tx, rx) = channel();
-        
+
         // Create a watcher object, delivering debounced events.
         let mut watcher = notify::recommended_watcher(tx)?;
-        
+
         // Add a path to be watched. All files and directories at that path and
         // below will be monitored for changes.
-        watcher.watch(config_file_path.as_ref(), notify::RecursiveMode::NonRecursive)?;
-        
+        watcher.watch(
+            config_file_path.as_ref(),
+            notify::RecursiveMode::NonRecursive,
+        )?;
+
         // Start watching in a separate task
         tokio::spawn(async move {
             loop {
@@ -240,33 +242,31 @@ impl DynamicConfigManager {
                 }
             }
         });
-        
+
         Ok(())
     }
-    
 
-    
     pub async fn export_config(&self) -> Result<String> {
         let config = self.config.read().await;
         serde_json::to_string_pretty(&*config)
             .map_err(|e| anyhow!("Failed to serialize config: {}", e))
     }
-    
+
     pub async fn import_config(&self, config_json: &str) -> Result<()> {
         let new_config: Config = serde_json::from_str(config_json)
             .map_err(|e| anyhow!("Failed to deserialize config: {}", e))?;
         self.update_config(new_config).await
     }
-    
+
     pub async fn validate_config(&self) -> Result<Vec<String>> {
         let config = self.config.read().await;
         let mut errors = Vec::new();
-        
+
         // Validate required fields
         if config.rpc_url.is_empty() {
             errors.push("RPC_URL is required".to_string());
         }
-        
+
         // The top-level `contract_address` is a legacy single-chain field. The
         // relay is actually multi-chain: the blockchain manager, transaction
         // validator, API handlers and the startup checks in main.rs all use the
@@ -277,15 +277,15 @@ impl DynamicConfigManager {
         if config.environment == "production" && config.contract_address.is_empty() {
             errors.push("CONTRACT_ADDRESS is required".to_string());
         }
-        
+
         if config.security.jwt_secret.is_empty() {
             errors.push("JWT_SECRET is required".to_string());
         }
-        
+
         if config.security.api_key.is_empty() {
             errors.push("API_KEY is required".to_string());
         }
-        
+
         // Validate chain configuration
         if config.supported_chains.is_empty() {
             errors.push("At least one supported chain must be configured".to_string());
@@ -297,18 +297,17 @@ impl DynamicConfigManager {
                 .values()
                 .any(|c| Config::is_valid_hex_address(&c.contract_address));
             if !has_valid_chain_contract {
-                errors.push(
-                    "No supported chain has a valid contract address configured".to_string(),
-                );
+                errors
+                    .push("No supported chain has a valid contract address configured".to_string());
             }
         }
-        
+
         Ok(errors)
     }
-    
+
     pub async fn get_config_summary(&self) -> serde_json::Value {
         let config = self.config.read().await;
-        
+
         serde_json::json!({
             "environment": config.environment,
             "version": config.version,
@@ -339,10 +338,10 @@ impl DynamicConfigManager {
 
     pub async fn get_status(&self) -> ConfigStatus {
         let start_time = std::time::Instant::now();
-        
+
         // Get current config
         let config = self.config.read().await;
-        
+
         // Validate configuration
         let validation_result = self.validate_config_internal(&config).await;
         let is_valid = validation_result.is_ok();
@@ -351,15 +350,15 @@ impl DynamicConfigManager {
         } else {
             vec![]
         };
-        
+
         // Count total settings
         let total_settings = serde_json::to_value(&*config)
             .map(|v| v.as_object().map(|obj| obj.len()).unwrap_or(0))
             .unwrap_or(0) as u32;
-        
+
         // Check if file watcher is active
         let file_watcher_active = self.config_watcher.is_some();
-        
+
         // Get backup information
         let backup_dir = std::path::Path::new("data/config/backups");
         let last_backup = if backup_dir.exists() {
@@ -374,18 +373,27 @@ impl DynamicConfigManager {
                 .and_then(|entry| {
                     entry.metadata().ok().and_then(|metadata| {
                         metadata.modified().ok().map(|modified| {
-                            DateTime::from_timestamp(modified.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64, 0)
-                                .unwrap_or_else(Utc::now)
+                            DateTime::from_timestamp(
+                                modified
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .unwrap()
+                                    .as_secs() as i64,
+                                0,
+                            )
+                            .unwrap_or_else(Utc::now)
                         })
                     })
                 })
         } else {
             None
         };
-        
+
         ConfigStatus {
             is_valid,
-            last_reload_time: Some(DateTime::from_timestamp(Instant::now().elapsed().as_secs() as i64, 0).unwrap_or_else(Utc::now)),
+            last_reload_time: Some(
+                DateTime::from_timestamp(Instant::now().elapsed().as_secs() as i64, 0)
+                    .unwrap_or_else(Utc::now),
+            ),
             config_file_path: self.config_file_path.clone(),
             environment: config.environment.clone(),
             total_settings,
@@ -402,21 +410,21 @@ impl DynamicConfigManager {
         if config.port == 0 {
             return Err(anyhow::anyhow!("Invalid server port"));
         }
-        
+
         if config.rpc_url.is_empty() {
             return Err(anyhow::anyhow!("Invalid server host"));
         }
-        
+
         // Validate security settings
         if config.security.jwt_secret.is_empty() {
             return Err(anyhow::anyhow!("JWT secret cannot be empty"));
         }
-        
+
         // Validate database settings
         if config.database.data_dir.is_empty() {
             return Err(anyhow::anyhow!("Database path cannot be empty"));
         }
-        
+
         Ok(())
     }
 }
@@ -424,13 +432,13 @@ impl DynamicConfigManager {
 impl Config {
     pub fn new() -> Result<Self> {
         let env = Self::validate_and_get_env_var("RUST_ENV", "development", false)?;
-        
+
         // Load environment variables
         dotenv::dotenv().ok();
-        
+
         // Validate critical environment variables on startup
         Self::validate_startup_env_vars()?;
-        
+
         // Try to load from config file first
         if let Ok(config) = Self::load_from_file() {
             // Validate file-based configuration as well, so it cannot bypass the
@@ -438,7 +446,7 @@ impl Config {
             config.validate()?;
             return Ok(config);
         }
-        
+
         // Fallback to environment-based configuration
         let config = match env.as_str() {
             "development" => Self::development_config()?,
@@ -446,46 +454,58 @@ impl Config {
             "production" => Self::production_config()?,
             _ => Self::development_config()?,
         };
-        
+
         // Validate configuration
         config.validate()?;
-        
+
         Ok(config)
     }
-    
+
     /// Validates critical environment variables on startup
     fn validate_startup_env_vars() -> Result<()> {
         let mut errors = Vec::new();
-        
+
         // Check for required environment variables based on environment
         let env = env::var("RUST_ENV").unwrap_or_else(|_| "development".to_string());
-        
+
         match env.as_str() {
             "production" => {
                 let required_vars = [
                     "RPC_URL",
-                    "CHAIN_ID", 
+                    "CHAIN_ID",
                     "CONTRACT_ADDRESS",
                     "API_KEY",
-                    "JWT_SECRET"
+                    "JWT_SECRET",
                 ];
-                
+
                 for var in &required_vars {
                     if env::var(var).is_err() {
-                        errors.push(format!("Required environment variable {} is not set for production", var));
+                        errors.push(format!(
+                            "Required environment variable {} is not set for production",
+                            var
+                        ));
                     } else if env::var(var).unwrap().is_empty() {
-                        errors.push(format!("Required environment variable {} is empty for production", var));
+                        errors.push(format!(
+                            "Required environment variable {} is empty for production",
+                            var
+                        ));
                     }
                 }
             }
             "staging" => {
                 let required_vars = ["API_KEY", "JWT_SECRET"];
-                
+
                 for var in &required_vars {
                     if env::var(var).is_err() {
-                        errors.push(format!("Required environment variable {} is not set for staging", var));
+                        errors.push(format!(
+                            "Required environment variable {} is not set for staging",
+                            var
+                        ));
                     } else if env::var(var).unwrap().is_empty() {
-                        errors.push(format!("Required environment variable {} is empty for staging", var));
+                        errors.push(format!(
+                            "Required environment variable {} is empty for staging",
+                            var
+                        ));
                     }
                 }
             }
@@ -498,17 +518,20 @@ impl Config {
                 }
             }
         }
-        
+
         if !errors.is_empty() {
-            return Err(anyhow!("Environment validation failed:\n{}", errors.join("\n")));
+            return Err(anyhow!(
+                "Environment validation failed:\n{}",
+                errors.join("\n")
+            ));
         }
-        
+
         Ok(())
     }
-    
+
     fn load_from_file() -> Result<Self> {
         let config_file = env::var("CONFIG_FILE").unwrap_or_else(|_| "config.json".to_string());
-        
+
         if Path::new(&config_file).exists() {
             let content = fs::read_to_string(&config_file)
                 .map_err(|e| anyhow!("Failed to read config file: {}", e))?;
@@ -520,30 +543,34 @@ impl Config {
             Err(anyhow!("Config file not found"))
         }
     }
-    
+
     pub fn save_to_file(&self, file_path: &str) -> Result<()> {
         let content = serde_json::to_string_pretty(self)
             .map_err(|e| anyhow!("Failed to serialize config: {}", e))?;
-        fs::write(file_path, content)
-            .map_err(|e| anyhow!("Failed to write config file: {}", e))?;
+        fs::write(file_path, content).map_err(|e| anyhow!("Failed to write config file: {}", e))?;
         Ok(())
     }
-    
+
     pub fn development_config() -> Result<Self> {
         Ok(Self {
             environment: "development".to_string(),
-            rpc_url: env::var("RPC_URL").unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
+            rpc_url: env::var("RPC_URL")
+                .unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
             chain_id: u64::from_str(&env::var("CHAIN_ID").unwrap_or_else(|_| "1114".to_string()))?,
             contract_address: env::var("CONTRACT_ADDRESS").unwrap_or_else(|_| "".to_string()),
             log_level: "debug".to_string(),
             port: u16::from_str(&env::var("PORT").unwrap_or_else(|_| "4000".to_string()))?,
             debug: env::var("DEBUG").unwrap_or_else(|_| "true".to_string()) == "true",
-            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string()) == "true",
-            enable_cors_debug: env::var("ENABLE_CORS_DEBUG").unwrap_or_else(|_| "true".to_string()) == "true",
+            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string())
+                == "true",
+            enable_cors_debug: env::var("ENABLE_CORS_DEBUG").unwrap_or_else(|_| "true".to_string())
+                == "true",
             version: env!("CARGO_PKG_VERSION").to_string(),
             rate_limits: RateLimitConfig {
                 window_ms: 15 * 60 * 1000,
-                max_requests: u32::from_str(&env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "1000".to_string()))?,
+                max_requests: u32::from_str(
+                    &env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "1000".to_string()),
+                )?,
             },
             security: SecurityConfig {
                 enable_jwt_validation: true,
@@ -576,29 +603,38 @@ impl Config {
             last_modified: Some(Utc::now().timestamp() as u64),
         })
     }
-    
+
     fn staging_config() -> Result<Self> {
         Ok(Self {
             environment: "staging".to_string(),
-            rpc_url: env::var("RPC_URL").unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
+            rpc_url: env::var("RPC_URL")
+                .unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
             chain_id: u64::from_str(&env::var("CHAIN_ID").unwrap_or_else(|_| "1114".to_string()))?,
             contract_address: env::var("CONTRACT_ADDRESS").unwrap_or_else(|_| "".to_string()),
             log_level: "info".to_string(),
             port: u16::from_str(&env::var("PORT").unwrap_or_else(|_| "4000".to_string()))?,
             debug: env::var("DEBUG").unwrap_or_else(|_| "false".to_string()) == "true",
-            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string()) == "true",
-            enable_cors_debug: env::var("ENABLE_CORS_DEBUG").unwrap_or_else(|_| "false".to_string()) == "true",
+            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string())
+                == "true",
+            enable_cors_debug: env::var("ENABLE_CORS_DEBUG")
+                .unwrap_or_else(|_| "false".to_string())
+                == "true",
             version: env!("CARGO_PKG_VERSION").to_string(),
             rate_limits: RateLimitConfig {
                 window_ms: 15 * 60 * 1000,
-                max_requests: u32::from_str(&env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "500".to_string()))?,
+                max_requests: u32::from_str(
+                    &env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "500".to_string()),
+                )?,
             },
             security: SecurityConfig {
                 enable_jwt_validation: true,
                 enable_api_key_validation: true,
                 enable_rate_limiting: true,
                 enable_cors: true,
-                cors_origins: env::var("CORS_ORIGINS").unwrap_or_else(|_| "https://staging.airchainpay.com,https://staging-wallet.airchainpay.com".to_string()),
+                cors_origins: env::var("CORS_ORIGINS").unwrap_or_else(|_| {
+                    "https://staging.airchainpay.com,https://staging-wallet.airchainpay.com"
+                        .to_string()
+                }),
                 // No weak fallback: an unset/empty secret is rejected by validate().
                 jwt_secret: env::var("JWT_SECRET").unwrap_or_default(),
                 api_key: env::var("API_KEY").unwrap_or_default(),
@@ -606,10 +642,14 @@ impl Config {
                 session_timeout: 1800,
             },
             monitoring: MonitoringConfig {
-                enable_metrics: env::var("ENABLE_METRICS").unwrap_or_else(|_| "true".to_string()) == "true",
-                enable_health_checks: env::var("ENABLE_HEALTH_CHECKS").unwrap_or_else(|_| "true".to_string()) == "true",
+                enable_metrics: env::var("ENABLE_METRICS").unwrap_or_else(|_| "true".to_string())
+                    == "true",
+                enable_health_checks: env::var("ENABLE_HEALTH_CHECKS")
+                    .unwrap_or_else(|_| "true".to_string())
+                    == "true",
                 enable_alerting: false,
-                log_requests: env::var("LOG_REQUESTS").unwrap_or_else(|_| "true".to_string()) == "true",
+                log_requests: env::var("LOG_REQUESTS").unwrap_or_else(|_| "true".to_string())
+                    == "true",
                 metrics_interval: 60,
                 health_check_interval: 30,
             },
@@ -625,29 +665,44 @@ impl Config {
             last_modified: Some(Utc::now().timestamp() as u64),
         })
     }
-    
+
     fn production_config() -> Result<Self> {
         Ok(Self {
             environment: "production".to_string(),
-            rpc_url: env::var("RPC_URL").unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
+            rpc_url: env::var("RPC_URL")
+                .unwrap_or_else(|_| "https://rpc.test2.btcs.network".to_string()),
             chain_id: u64::from_str(&env::var("CHAIN_ID").unwrap_or_else(|_| "1114".to_string()))?,
             contract_address: env::var("CONTRACT_ADDRESS").unwrap_or_else(|_| "".to_string()),
             log_level: env::var("LOG_LEVEL").unwrap_or_else(|_| "warn".to_string()),
             port: u16::from_str(&env::var("PORT").unwrap_or_else(|_| "4000".to_string()))?,
             debug: env::var("DEBUG").unwrap_or_else(|_| "false".to_string()) == "true",
-            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string()) == "true",
-            enable_cors_debug: env::var("ENABLE_CORS_DEBUG").unwrap_or_else(|_| "false".to_string()) == "true",
+            enable_swagger: env::var("ENABLE_SWAGGER").unwrap_or_else(|_| "true".to_string())
+                == "true",
+            enable_cors_debug: env::var("ENABLE_CORS_DEBUG")
+                .unwrap_or_else(|_| "false".to_string())
+                == "true",
             version: env!("CARGO_PKG_VERSION").to_string(),
             rate_limits: RateLimitConfig {
                 window_ms: 15 * 60 * 1000,
-                max_requests: u32::from_str(&env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "100".to_string()))?,
+                max_requests: u32::from_str(
+                    &env::var("RATE_LIMIT_MAX").unwrap_or_else(|_| "100".to_string()),
+                )?,
             },
             security: SecurityConfig {
-                enable_jwt_validation: env::var("ENABLE_JWT_VALIDATION").unwrap_or_else(|_| "true".to_string()) != "false",
-                enable_api_key_validation: env::var("ENABLE_API_KEY_VALIDATION").unwrap_or_else(|_| "true".to_string()) != "false",
-                enable_rate_limiting: env::var("ENABLE_RATE_LIMITING").unwrap_or_else(|_| "true".to_string()) != "false",
-                enable_cors: env::var("ENABLE_CORS").unwrap_or_else(|_| "true".to_string()) != "false",
-                cors_origins: env::var("CORS_ORIGINS").unwrap_or_else(|_| "https://app.airchainpay.com,https://wallet.airchainpay.com".to_string()),
+                enable_jwt_validation: env::var("ENABLE_JWT_VALIDATION")
+                    .unwrap_or_else(|_| "true".to_string())
+                    != "false",
+                enable_api_key_validation: env::var("ENABLE_API_KEY_VALIDATION")
+                    .unwrap_or_else(|_| "true".to_string())
+                    != "false",
+                enable_rate_limiting: env::var("ENABLE_RATE_LIMITING")
+                    .unwrap_or_else(|_| "true".to_string())
+                    != "false",
+                enable_cors: env::var("ENABLE_CORS").unwrap_or_else(|_| "true".to_string())
+                    != "false",
+                cors_origins: env::var("CORS_ORIGINS").unwrap_or_else(|_| {
+                    "https://app.airchainpay.com,https://wallet.airchainpay.com".to_string()
+                }),
                 // No weak fallback: an unset/empty secret is rejected by validate().
                 jwt_secret: env::var("JWT_SECRET").unwrap_or_default(),
                 api_key: env::var("API_KEY").unwrap_or_default(),
@@ -655,10 +710,15 @@ impl Config {
                 session_timeout: 3600,
             },
             monitoring: MonitoringConfig {
-                enable_metrics: env::var("ENABLE_METRICS").unwrap_or_else(|_| "true".to_string()) == "true",
-                enable_health_checks: env::var("ENABLE_HEALTH_CHECKS").unwrap_or_else(|_| "true".to_string()) == "true",
-                enable_alerting: env::var("ENABLE_ALERTING").unwrap_or_else(|_| "true".to_string()) == "true",
-                log_requests: env::var("LOG_REQUESTS").unwrap_or_else(|_| "true".to_string()) == "true",
+                enable_metrics: env::var("ENABLE_METRICS").unwrap_or_else(|_| "true".to_string())
+                    == "true",
+                enable_health_checks: env::var("ENABLE_HEALTH_CHECKS")
+                    .unwrap_or_else(|_| "true".to_string())
+                    == "true",
+                enable_alerting: env::var("ENABLE_ALERTING").unwrap_or_else(|_| "true".to_string())
+                    == "true",
+                log_requests: env::var("LOG_REQUESTS").unwrap_or_else(|_| "true".to_string())
+                    == "true",
                 metrics_interval: 60,
                 health_check_interval: 30,
             },
@@ -674,28 +734,31 @@ impl Config {
             last_modified: Some(Utc::now().timestamp() as u64),
         })
     }
-    
+
     /// Validates if a string is a valid hex address (0x followed by 40 hex characters)
     pub fn is_valid_hex_address(address: &str) -> bool {
         if !address.starts_with("0x") {
             return false;
         }
-        
+
         let hex_part = &address[2..];
         if hex_part.len() != 40 {
             return false;
         }
-        
+
         hex_part.chars().all(|c| c.is_ascii_hexdigit())
     }
-    
+
     /// Validates environment variables and provides fallback values
     pub fn validate_and_get_env_var(key: &str, fallback: &str, required: bool) -> Result<String> {
         match env::var(key) {
             Ok(value) => {
                 if value.is_empty() {
                     if required {
-                        return Err(anyhow!("Environment variable {} is required but empty", key));
+                        return Err(anyhow!(
+                            "Environment variable {} is required but empty",
+                            key
+                        ));
                     }
                     Ok(fallback.to_string())
                 } else {
@@ -710,11 +773,15 @@ impl Config {
             }
         }
     }
-    
+
     /// Validates contract addresses and provides fallback values
-    pub fn validate_contract_address(env_key: &str, fallback: &str, chain_name: &str) -> Result<String> {
+    pub fn validate_contract_address(
+        env_key: &str,
+        fallback: &str,
+        chain_name: &str,
+    ) -> Result<String> {
         let address = Self::validate_and_get_env_var(env_key, fallback, false)?;
-        
+
         if !Self::is_valid_hex_address(&address) {
             return Err(anyhow!(
                 "Invalid contract address for {}: '{}'. Expected format: 0x followed by 40 hex characters",
@@ -722,10 +789,10 @@ impl Config {
                 address
             ));
         }
-        
+
         Ok(address)
     }
-    
+
     fn get_supported_chains() -> HashMap<u64, ChainConfig> {
         let mut chains = HashMap::new();
 
@@ -813,15 +880,11 @@ impl Config {
                     "https://sepolia.basescan.org".to_string()
                 }),
                 currency_symbol: Some(
-                    Self::validate_and_get_env_var(
-                        "BASE_SEPOLIA_CURRENCY_SYMBOL",
-                        "ETH",
-                        false,
-                    )
-                    .unwrap_or_else(|e| {
-                        eprintln!("Warning: {}", e);
-                        "ETH".to_string()
-                    }),
+                    Self::validate_and_get_env_var("BASE_SEPOLIA_CURRENCY_SYMBOL", "ETH", false)
+                        .unwrap_or_else(|e| {
+                            eprintln!("Warning: {}", e);
+                            "ETH".to_string()
+                        }),
                 ),
                 max_gas_limit: None,
             },
@@ -862,15 +925,11 @@ impl Config {
                     "https://sepolia.lisk.com".to_string()
                 }),
                 currency_symbol: Some(
-                    Self::validate_and_get_env_var(
-                        "LISK_SEPOLIA_CURRENCY_SYMBOL",
-                        "LSK",
-                        false,
-                    )
-                    .unwrap_or_else(|e| {
-                        eprintln!("Warning: {}", e);
-                        "LSK".to_string()
-                    }),
+                    Self::validate_and_get_env_var("LISK_SEPOLIA_CURRENCY_SYMBOL", "LSK", false)
+                        .unwrap_or_else(|e| {
+                            eprintln!("Warning: {}", e);
+                            "LSK".to_string()
+                        }),
                 ),
                 max_gas_limit: None,
             },
@@ -911,15 +970,11 @@ impl Config {
                     "https://holesky.etherscan.io".to_string()
                 }),
                 currency_symbol: Some(
-                    Self::validate_and_get_env_var(
-                        "HOLESKY_CURRENCY_SYMBOL",
-                        "ETH",
-                        false,
-                    )
-                    .unwrap_or_else(|e| {
-                        eprintln!("Warning: {}", e);
-                        "ETH".to_string()
-                    }),
+                    Self::validate_and_get_env_var("HOLESKY_CURRENCY_SYMBOL", "ETH", false)
+                        .unwrap_or_else(|e| {
+                            eprintln!("Warning: {}", e);
+                            "ETH".to_string()
+                        }),
                 ),
                 max_gas_limit: None,
             },
@@ -965,18 +1020,19 @@ impl Config {
 
     fn validate(&self) -> Result<()> {
         // Validate main contract address
-        if !self.contract_address.is_empty() && !Self::is_valid_hex_address(&self.contract_address) {
+        if !self.contract_address.is_empty() && !Self::is_valid_hex_address(&self.contract_address)
+        {
             return Err(anyhow!(
                 "Invalid main contract address: '{}'. Expected format: 0x followed by 40 hex characters",
                 self.contract_address
             ));
         }
-        
+
         // Validate RPC URL
         if self.rpc_url.is_empty() {
             return Err(anyhow!("RPC_URL is required and cannot be empty"));
         }
-        
+
         // Validate chain configurations
         for (chain_id, chain_config) in &self.supported_chains {
             if !Self::is_valid_hex_address(&chain_config.contract_address) {
@@ -987,7 +1043,7 @@ impl Config {
                     chain_config.contract_address
                 ));
             }
-            
+
             if chain_config.rpc_url.is_empty() {
                 return Err(anyhow!(
                     "RPC URL is required for chain {} ({})",
@@ -996,7 +1052,7 @@ impl Config {
                 ));
             }
         }
-        
+
         match self.environment.as_str() {
             "production" => {
                 let required_fields = [
@@ -1006,10 +1062,13 @@ impl Config {
                     ("API_KEY", &self.security.api_key),
                     ("JWT_SECRET", &self.security.jwt_secret),
                 ];
-                
+
                 for (field_name, value) in required_fields.iter() {
                     if value.is_empty() {
-                        return Err(anyhow!("{} is required in production environment", field_name));
+                        return Err(anyhow!(
+                            "{} is required in production environment",
+                            field_name
+                        ));
                     }
                 }
 
@@ -1031,84 +1090,100 @@ impl Config {
             }
             _ => {}
         }
-        
+
         Ok(())
     }
-    
-
-    
-    
-} 
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     fn test_hex_address_validation() {
         // Valid addresses
-        assert!(Config::is_valid_hex_address("0x1234567890123456789012345678901234567890"));
-        assert!(Config::is_valid_hex_address("0xabcdefABCDEF1234567890abcdefABCDEF123456"));
-        assert!(Config::is_valid_hex_address("0x0000000000000000000000000000000000000000"));
-        
+        assert!(Config::is_valid_hex_address(
+            "0x1234567890123456789012345678901234567890"
+        ));
+        assert!(Config::is_valid_hex_address(
+            "0xabcdefABCDEF1234567890abcdefABCDEF123456"
+        ));
+        assert!(Config::is_valid_hex_address(
+            "0x0000000000000000000000000000000000000000"
+        ));
+
         // Invalid addresses
-        assert!(!Config::is_valid_hex_address("0x123456789012345678901234567890123456789")); // Too short
-        assert!(!Config::is_valid_hex_address("0x12345678901234567890123456789012345678901")); // Too long
-        assert!(!Config::is_valid_hex_address("1234567890123456789012345678901234567890")); // No 0x prefix
-        assert!(!Config::is_valid_hex_address("0x123456789012345678901234567890123456789g")); // Invalid character
+        assert!(!Config::is_valid_hex_address(
+            "0x123456789012345678901234567890123456789"
+        )); // Too short
+        assert!(!Config::is_valid_hex_address(
+            "0x12345678901234567890123456789012345678901"
+        )); // Too long
+        assert!(!Config::is_valid_hex_address(
+            "1234567890123456789012345678901234567890"
+        )); // No 0x prefix
+        assert!(!Config::is_valid_hex_address(
+            "0x123456789012345678901234567890123456789g"
+        )); // Invalid character
         assert!(!Config::is_valid_hex_address("")); // Empty
         assert!(!Config::is_valid_hex_address("0x")); // Just prefix
     }
-    
+
     #[test]
     fn test_validate_and_get_env_var() {
         // Test with fallback when env var doesn't exist
         let result = Config::validate_and_get_env_var("NONEXISTENT_VAR", "fallback", false);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "fallback");
-        
+
         // Test with fallback when env var is empty
         std::env::set_var("TEST_EMPTY_VAR", "");
         let result = Config::validate_and_get_env_var("TEST_EMPTY_VAR", "fallback", false);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "fallback");
-        
+
         // Test with actual value
         std::env::set_var("TEST_VALID_VAR", "test_value");
         let result = Config::validate_and_get_env_var("TEST_VALID_VAR", "fallback", false);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "test_value");
-        
+
         // Clean up
         std::env::remove_var("TEST_EMPTY_VAR");
         std::env::remove_var("TEST_VALID_VAR");
     }
-    
+
     #[test]
     fn test_validate_contract_address() {
         // Test valid address
         let result = Config::validate_contract_address(
             "TEST_CONTRACT_ADDR",
             "0x1234567890123456789012345678901234567890",
-            "Test Chain"
+            "Test Chain",
         );
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "0x1234567890123456789012345678901234567890");
-        
+        assert_eq!(
+            result.unwrap(),
+            "0x1234567890123456789012345678901234567890"
+        );
+
         // Test invalid address in environment
         std::env::set_var("TEST_INVALID_ADDR", "invalid_address");
         let result = Config::validate_contract_address(
             "TEST_INVALID_ADDR",
             "0x1234567890123456789012345678901234567890",
-            "Test Chain"
+            "Test Chain",
         );
         assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("Invalid contract address"));
-        
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("Invalid contract address"));
+
         // Clean up
         std::env::remove_var("TEST_INVALID_ADDR");
     }
-    
+
     #[test]
     fn test_config_validation() {
         // Test that configuration loads and validates correctly
@@ -1123,7 +1198,7 @@ mod tests {
                         chain_config.contract_address
                     );
                 }
-                
+
                 // Test that RPC URLs are not empty
                 for (chain_id, chain_config) in &config.supported_chains {
                     assert!(

@@ -174,9 +174,9 @@ impl<'a> OfflineSequenceManager<'a> {
         let raw = self.storage.retrieve(&key)?;
         let s = String::from_utf8(raw)
             .map_err(|e| WalletError::storage(format!("corrupt nonce record: {}", e)))?;
-        s.trim()
-            .parse::<u64>()
-            .map_err(|e| WalletError::storage(format!("invalid stored nonce '{}': {}", s.trim(), e)))
+        s.trim().parse::<u64>().map_err(|e| {
+            WalletError::storage(format!("invalid stored nonce '{}': {}", s.trim(), e))
+        })
     }
 
     fn write_nonce_inner(&self, account: &str, value: u64) -> Result<(), WalletError> {
@@ -416,7 +416,10 @@ mod tests {
 
     impl PlatformStorage for MockStorage {
         fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
-            self.data.lock().unwrap().insert(key.to_string(), data.to_vec());
+            self.data
+                .lock()
+                .unwrap()
+                .insert(key.to_string(), data.to_vec());
             Ok(())
         }
         fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {

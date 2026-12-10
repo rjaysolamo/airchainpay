@@ -76,4 +76,4 @@ impl CriticalErrorHandler {
             })
             .collect()
     }
-} 
+}

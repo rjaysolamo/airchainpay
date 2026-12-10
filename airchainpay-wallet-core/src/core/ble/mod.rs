@@ -1,21 +1,19 @@
 //! Bluetooth Low Energy functionality
-//! 
+//!
 //! This module contains BLE communication for payment processing.
 
 use crate::shared::error::WalletError;
-use crate::shared::types::BLEPaymentData;
 use crate::shared::types::BLEDeviceInfo;
-use aes_gcm::{Aes256Gcm, aead::{Aead}};
-use aes_gcm::KeyInit;
+use crate::shared::types::BLEPaymentData;
 use aes_gcm::aead::generic_array::GenericArray;
+use aes_gcm::KeyInit;
+use aes_gcm::{aead::Aead, Aes256Gcm};
+use futures_lite::stream::StreamExt;
 use rand_core::OsRng;
 use rand_core::RngCore;
-use futures_lite::stream::StreamExt;
 
 /// BLE security manager
-pub struct BLESecurityManager {
-   
-}
+pub struct BLESecurityManager {}
 
 impl BLESecurityManager {
     pub fn new() -> Self {
@@ -72,9 +70,17 @@ impl BLESecurityManager {
         }
         #[cfg(not(target_os = "android"))]
         {
-            let adapter = bluest::Adapter::default().await.ok_or_else(|| WalletError::ble("No Bluetooth adapter found".to_string()))?;
-            adapter.wait_available().await.map_err(|_| WalletError::ble("Bluetooth adapter not available"))?;
-            let mut scan = adapter.scan(&[]).await.map_err(|_| WalletError::ble("Failed to start BLE scan"))?;
+            let adapter = bluest::Adapter::default()
+                .await
+                .ok_or_else(|| WalletError::ble("No Bluetooth adapter found".to_string()))?;
+            adapter
+                .wait_available()
+                .await
+                .map_err(|_| WalletError::ble("Bluetooth adapter not available"))?;
+            let mut scan = adapter
+                .scan(&[])
+                .await
+                .map_err(|_| WalletError::ble("Failed to start BLE scan"))?;
             while let Some(_) = scan.next().await {
                 // BLE device scan logic is stubbed for build
             }
@@ -91,9 +97,17 @@ impl BLESecurityManager {
         }
         #[cfg(not(target_os = "android"))]
         {
-            let adapter = bluest::Adapter::default().await.ok_or_else(|| WalletError::ble("No Bluetooth adapter found".to_string()))?;
-            adapter.wait_available().await.map_err(|_| WalletError::ble("Bluetooth adapter not available"))?;
-            let mut scan = adapter.scan(&[]).await.map_err(|_| WalletError::ble("Failed to start BLE scan"))?;
+            let adapter = bluest::Adapter::default()
+                .await
+                .ok_or_else(|| WalletError::ble("No Bluetooth adapter found".to_string()))?;
+            adapter
+                .wait_available()
+                .await
+                .map_err(|_| WalletError::ble("Bluetooth adapter not available"))?;
+            let mut scan = adapter
+                .scan(&[])
+                .await
+                .map_err(|_| WalletError::ble("Failed to start BLE scan"))?;
             while let Some(_discovered) = scan.next().await {
                 // BLE device connect/write/disconnect logic is stubbed for build
             }
@@ -101,13 +115,19 @@ impl BLESecurityManager {
         }
     }
 
-    pub async fn encrypt_payment_data(&self, payment_data: &BLEPaymentData, key: &[u8]) -> Result<Vec<u8>, WalletError> {
+    pub async fn encrypt_payment_data(
+        &self,
+        payment_data: &BLEPaymentData,
+        key: &[u8],
+    ) -> Result<Vec<u8>, WalletError> {
         let cipher = Aes256Gcm::new(GenericArray::from_slice(key));
         let mut nonce = [0u8; 12];
         let mut rng = OsRng;
         rng.fill_bytes(&mut nonce);
-        let serialized = serde_json::to_vec(payment_data).map_err(|e| WalletError::crypto(format!("Serialization failed: {}", e)))?;
-        let ciphertext = cipher.encrypt(GenericArray::from_slice(&nonce), serialized.as_ref())
+        let serialized = serde_json::to_vec(payment_data)
+            .map_err(|e| WalletError::crypto(format!("Serialization failed: {}", e)))?;
+        let ciphertext = cipher
+            .encrypt(GenericArray::from_slice(&nonce), serialized.as_ref())
             .map_err(|e| WalletError::crypto(format!("Encryption failed: {}", e)))?;
         let mut result = Vec::new();
         result.extend_from_slice(&nonce);
@@ -115,14 +135,19 @@ impl BLESecurityManager {
         Ok(result)
     }
 
-    pub async fn decrypt_payment_data(&self, data: &[u8], key: &[u8]) -> Result<BLEPaymentData, WalletError> {
+    pub async fn decrypt_payment_data(
+        &self,
+        data: &[u8],
+        key: &[u8],
+    ) -> Result<BLEPaymentData, WalletError> {
         if data.len() < 12 {
             return Err(WalletError::crypto("Encrypted data too short".to_string()));
         }
         let nonce = &data[..12];
         let ciphertext = &data[12..];
         let cipher = Aes256Gcm::new(GenericArray::from_slice(key));
-        let plaintext = cipher.decrypt(GenericArray::from_slice(nonce), ciphertext)
+        let plaintext = cipher
+            .decrypt(GenericArray::from_slice(nonce), ciphertext)
             .map_err(|e| WalletError::crypto(format!("Decryption failed: {}", e)))?;
         let payment_data: BLEPaymentData = serde_json::from_slice(&plaintext)
             .map_err(|e| WalletError::crypto(format!("Deserialization failed: {}", e)))?;
@@ -163,9 +188,12 @@ mod tests {
             network: Network::CoreTestnet,
             reference: Some("Test Payment".to_string()),
         };
-        
+
         assert_eq!(payment.amount, "1000000000000000000");
-        assert_eq!(payment.to_address, "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6");
+        assert_eq!(
+            payment.to_address,
+            "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6"
+        );
         assert_eq!(payment.token_symbol, "ETH");
         assert_eq!(payment.network, Network::CoreTestnet);
     }
@@ -179,11 +207,11 @@ mod tests {
             network: Network::CoreTestnet,
             reference: Some("Test Payment".to_string()),
         };
-        
+
         // Basic validation tests
         assert!(!payment.amount.is_empty());
         assert!(!payment.to_address.is_empty());
         assert!(!payment.token_symbol.is_empty());
         assert!(payment.network == Network::CoreTestnet);
     }
-} 
+}

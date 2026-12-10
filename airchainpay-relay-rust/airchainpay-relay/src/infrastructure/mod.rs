@@ -1,5 +1,5 @@
 pub mod blockchain;
-pub mod storage;
-pub mod monitoring;
+pub mod config;
 pub mod logger;
-pub mod config; 
+pub mod monitoring;
+pub mod storage;

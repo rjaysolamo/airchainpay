@@ -19,7 +19,10 @@ impl SecureSeedPhrase {
 
     /// Get the seed phrase as `Vec<String>`
     pub fn as_words(&self) -> Vec<String> {
-        self.phrase.split_whitespace().map(|s| s.to_string()).collect()
+        self.phrase
+            .split_whitespace()
+            .map(|s| s.to_string())
+            .collect()
     }
 }
 
@@ -34,7 +37,6 @@ impl Drop for SecureSeedPhrase {
 mod tests {
     use super::*;
 
-
     #[test]
     fn test_secure_seed_phrase_creation() {
         let phrase = "test seed phrase".to_string();
@@ -42,4 +44,4 @@ mod tests {
         assert_eq!(seed_phrase.as_words(), vec!["test", "seed", "phrase"]);
         assert_eq!(seed_phrase.as_str(), phrase);
     }
-} 
+}

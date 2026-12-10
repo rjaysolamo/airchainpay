@@ -1,12 +1,12 @@
 #![allow(dead_code, unused_variables)]
+use crate::domain::error::RelayError;
+use anyhow::Error;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
-use chrono::{DateTime, Utc};
-use anyhow::Error;
 use std::time::{Duration, Instant};
-use crate::domain::error::RelayError;
+use tokio::sync::RwLock;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum CriticalPath {
@@ -166,80 +166,98 @@ impl Default for EnhancedErrorHandler {
 impl EnhancedErrorHandler {
     pub fn new() -> Self {
         let mut path_configs = HashMap::new();
-        
+
         // Critical paths with full protection
-        path_configs.insert(CriticalPath::BlockchainTransaction, PathConfig {
-            timeout_duration: Duration::from_secs(30),
-            max_retries: 3,
-            retry_delay: Duration::from_secs(5),
-            circuit_breaker_threshold: 5,
-            circuit_breaker_timeout: Duration::from_secs(60),
-            alert_on_failure: true,
-            auto_recovery: true,
-            fallback_strategy: FallbackStrategy::Retry,
-            is_critical: true,
-        });
+        path_configs.insert(
+            CriticalPath::BlockchainTransaction,
+            PathConfig {
+                timeout_duration: Duration::from_secs(30),
+                max_retries: 3,
+                retry_delay: Duration::from_secs(5),
+                circuit_breaker_threshold: 5,
+                circuit_breaker_timeout: Duration::from_secs(60),
+                alert_on_failure: true,
+                auto_recovery: true,
+                fallback_strategy: FallbackStrategy::Retry,
+                is_critical: true,
+            },
+        );
 
-        path_configs.insert(CriticalPath::Authentication, PathConfig {
-            timeout_duration: Duration::from_secs(10),
-            max_retries: 1,
-            retry_delay: Duration::from_secs(1),
-            circuit_breaker_threshold: 10,
-            circuit_breaker_timeout: Duration::from_secs(300),
-            alert_on_failure: true,
-            auto_recovery: false,
-            fallback_strategy: FallbackStrategy::FailFast,
-            is_critical: true,
-        });
+        path_configs.insert(
+            CriticalPath::Authentication,
+            PathConfig {
+                timeout_duration: Duration::from_secs(10),
+                max_retries: 1,
+                retry_delay: Duration::from_secs(1),
+                circuit_breaker_threshold: 10,
+                circuit_breaker_timeout: Duration::from_secs(300),
+                alert_on_failure: true,
+                auto_recovery: false,
+                fallback_strategy: FallbackStrategy::FailFast,
+                is_critical: true,
+            },
+        );
 
-        path_configs.insert(CriticalPath::DatabaseOperation, PathConfig {
-            timeout_duration: Duration::from_secs(20),
-            max_retries: 3,
-            retry_delay: Duration::from_secs(2),
-            circuit_breaker_threshold: 5,
-            circuit_breaker_timeout: Duration::from_secs(120),
-            alert_on_failure: true,
-            auto_recovery: true,
-            fallback_strategy: FallbackStrategy::UseBackup,
-            is_critical: true,
-        });
+        path_configs.insert(
+            CriticalPath::DatabaseOperation,
+            PathConfig {
+                timeout_duration: Duration::from_secs(20),
+                max_retries: 3,
+                retry_delay: Duration::from_secs(2),
+                circuit_breaker_threshold: 5,
+                circuit_breaker_timeout: Duration::from_secs(120),
+                alert_on_failure: true,
+                auto_recovery: true,
+                fallback_strategy: FallbackStrategy::UseBackup,
+                is_critical: true,
+            },
+        );
 
-        path_configs.insert(CriticalPath::TransactionProcessing, PathConfig {
-            timeout_duration: Duration::from_secs(60),
-            max_retries: 2,
-            retry_delay: Duration::from_secs(10),
-            circuit_breaker_threshold: 3,
-            circuit_breaker_timeout: Duration::from_secs(180),
-            alert_on_failure: true,
-            auto_recovery: true,
-            fallback_strategy: FallbackStrategy::DegradedMode,
-            is_critical: true,
-        });
+        path_configs.insert(
+            CriticalPath::TransactionProcessing,
+            PathConfig {
+                timeout_duration: Duration::from_secs(60),
+                max_retries: 2,
+                retry_delay: Duration::from_secs(10),
+                circuit_breaker_threshold: 3,
+                circuit_breaker_timeout: Duration::from_secs(180),
+                alert_on_failure: true,
+                auto_recovery: true,
+                fallback_strategy: FallbackStrategy::DegradedMode,
+                is_critical: true,
+            },
+        );
 
         // General paths with basic protection
-        path_configs.insert(CriticalPath::GeneralAPI, PathConfig {
-            timeout_duration: Duration::from_secs(10),
-            max_retries: 1,
-            retry_delay: Duration::from_secs(1),
-            circuit_breaker_threshold: 20,
-            circuit_breaker_timeout: Duration::from_secs(60),
-            alert_on_failure: false,
-            auto_recovery: true,
-            fallback_strategy: FallbackStrategy::LogOnly,
-            is_critical: false,
-        });
+        path_configs.insert(
+            CriticalPath::GeneralAPI,
+            PathConfig {
+                timeout_duration: Duration::from_secs(10),
+                max_retries: 1,
+                retry_delay: Duration::from_secs(1),
+                circuit_breaker_threshold: 20,
+                circuit_breaker_timeout: Duration::from_secs(60),
+                alert_on_failure: false,
+                auto_recovery: true,
+                fallback_strategy: FallbackStrategy::LogOnly,
+                is_critical: false,
+            },
+        );
 
-        path_configs.insert(CriticalPath::GeneralSystem, PathConfig {
-            timeout_duration: Duration::from_secs(5),
-            max_retries: 0,
-            retry_delay: Duration::from_secs(0),
-            circuit_breaker_threshold: 50,
-            circuit_breaker_timeout: Duration::from_secs(30),
-            alert_on_failure: false,
-            auto_recovery: true,
-            fallback_strategy: FallbackStrategy::LogOnly,
-            is_critical: false,
-        });
+        path_configs.insert(
+            CriticalPath::GeneralSystem,
+            PathConfig {
+                timeout_duration: Duration::from_secs(5),
+                max_retries: 0,
+                retry_delay: Duration::from_secs(0),
+                circuit_breaker_threshold: 50,
+                circuit_breaker_timeout: Duration::from_secs(30),
+                alert_on_failure: false,
+                auto_recovery: true,
+                fallback_strategy: FallbackStrategy::LogOnly,
+                is_critical: false,
+            },
+        );
 
         Self {
             errors: Arc::new(RwLock::new(Vec::new())),
@@ -270,9 +288,10 @@ impl EnhancedErrorHandler {
         T: Send + Sync,
     {
         let config = self.get_path_config(&path).await;
-        
+
         if config.is_critical {
-            self.execute_critical_operation(path, operation, context).await
+            self.execute_critical_operation(path, operation, context)
+                .await
         } else {
             self.execute_basic_operation(path, operation, context).await
         }
@@ -291,15 +310,16 @@ impl EnhancedErrorHandler {
         T: Send + Sync,
     {
         let config = self.get_path_config(&path).await;
-        
+
         // Execute with timeout and panic protection
         let result = match std::panic::catch_unwind(|| {
             let operation = operation;
             async move {
-                let timeout_duration = std::time::Duration::from_secs(config.timeout_duration.as_secs());
+                let timeout_duration =
+                    std::time::Duration::from_secs(config.timeout_duration.as_secs());
                 match tokio::time::timeout(timeout_duration, operation()).await {
                     Ok(result) => result,
-                    Err(_) => Err(anyhow::anyhow!("Operation timed out"))
+                    Err(_) => Err(anyhow::anyhow!("Operation timed out")),
                 }
             }
         }) {
@@ -315,7 +335,7 @@ impl EnhancedErrorHandler {
                 Err(anyhow::anyhow!("Operation panicked: {}", panic_msg))
             }
         };
-        
+
         match result {
             Ok(value) => {
                 // Record successful operation
@@ -383,7 +403,7 @@ impl EnhancedErrorHandler {
         T: Send + Sync,
     {
         let start_time = Instant::now();
-        
+
         match operation().await {
             Ok(value) => {
                 let duration = start_time.elapsed();
@@ -422,7 +442,7 @@ impl EnhancedErrorHandler {
     pub async fn record_error(&self, error: ErrorRecord) {
         let mut errors = self.errors.write().await;
         errors.push(error.clone());
-        
+
         if errors.len() > self.max_errors {
             errors.remove(0);
         }
@@ -437,22 +457,35 @@ impl EnhancedErrorHandler {
                 self.send_fatal_alert(&error).await;
             }
             ErrorSeverity::Critical => {
-                println!("CRITICAL ERROR in {:?}: {}", error.path, error.error_message);
+                println!(
+                    "CRITICAL ERROR in {:?}: {}",
+                    error.path, error.error_message
+                );
                 self.send_critical_alert(&error).await;
             }
             ErrorSeverity::High => {
-                println!("HIGH SEVERITY ERROR in {:?}: {}", error.path, error.error_message);
+                println!(
+                    "HIGH SEVERITY ERROR in {:?}: {}",
+                    error.path, error.error_message
+                );
             }
             ErrorSeverity::Medium => {
-                println!("MEDIUM SEVERITY ERROR in {:?}: {}", error.path, error.error_message);
+                println!(
+                    "MEDIUM SEVERITY ERROR in {:?}: {}",
+                    error.path, error.error_message
+                );
             }
             ErrorSeverity::Low => {
-                println!("LOW SEVERITY ERROR in {:?}: {}", error.path, error.error_message);
+                println!(
+                    "LOW SEVERITY ERROR in {:?}: {}",
+                    error.path, error.error_message
+                );
             }
         }
 
         // Check alert thresholds
-        self.check_alert_thresholds(&error.path, &error.severity).await;
+        self.check_alert_thresholds(&error.path, &error.severity)
+            .await;
     }
 
     pub async fn get_path_config(&self, _path: &CriticalPath) -> PathConfig {
@@ -489,15 +522,15 @@ impl EnhancedErrorHandler {
     pub async fn log_error(&self, error: &ErrorRecord) {
         println!("Error logged: {error:?}");
     }
-    
+
     pub async fn send_alert(&self, error: &ErrorRecord) {
         println!("Alert sent: {error:?}");
     }
-    
+
     pub async fn update_circuit_breaker_status(&self, path: &CriticalPath, open: bool) {
         println!("Circuit breaker updated for {path:?}: {open}");
     }
-    
+
     // Update get_error_statistics to return ErrorStatistics
     pub async fn get_error_statistics(&self) -> ErrorStatistics {
         ErrorStatistics {
@@ -511,23 +544,23 @@ impl EnhancedErrorHandler {
             last_error_time: None,
         }
     }
-    
+
     pub async fn clear_error_history(&self) {
         println!("Error history cleared");
     }
-    
+
     pub async fn update_metrics(&self, _path: &CriticalPath, _success: bool) {
         // Do nothing for now
     }
-    
+
     pub async fn send_fatal_alert(&self, _error: &ErrorRecord) {
         // Do nothing for now
     }
-    
+
     pub async fn send_critical_alert(&self, _error: &ErrorRecord) {
         // Do nothing for now
     }
-    
+
     pub async fn check_alert_thresholds(&self, _path: &CriticalPath, _severity: &ErrorSeverity) {
         // Do nothing for now
     }
@@ -536,15 +569,15 @@ impl EnhancedErrorHandler {
     pub async fn reset_error_statistics(&self) {
         println!("Error statistics reset");
     }
-    
+
     pub async fn get_circuit_breaker_status(&self, _operation: &str) -> bool {
         false
     }
-    
+
     pub async fn reset_circuit_breaker(&self, _operation: &str) {
         println!("Circuit breaker reset for operation");
     }
-    
+
     pub async fn execute_with_error_handling<F, T>(
         &self,
         _operation_name: &str,
@@ -554,9 +587,11 @@ impl EnhancedErrorHandler {
         F: FnOnce() -> Result<T, RelayError> + Send + Sync,
     {
         // For now, just return a placeholder error
-        Err(RelayError::Generic("Error handling not implemented".to_string()))
+        Err(RelayError::Generic(
+            "Error handling not implemented".to_string(),
+        ))
     }
-} 
+}
 
 use std::future::Future;
 
@@ -598,7 +633,7 @@ impl CriticalErrorHandler {
     pub async fn record_error(&self, path: CriticalPath, error: String) {
         let mut errors = self.errors.write().await;
         let path_errors = errors.entry(path.clone()).or_insert_with(Vec::new);
-        
+
         let critical_error = CriticalError {
             path: path.clone(),
             error,
@@ -606,14 +641,14 @@ impl CriticalErrorHandler {
             retry_count: 0,
             circuit_breaker_status: CircuitBreakerStatus::Closed,
         };
-        
+
         path_errors.push(critical_error);
-        
+
         // Keep only the most recent errors
         if path_errors.len() > self.max_errors_per_path {
             path_errors.remove(0);
         }
-        
+
         // Check if circuit breaker should be opened
         self.check_circuit_breaker(path).await;
     }
@@ -621,10 +656,11 @@ impl CriticalErrorHandler {
     async fn check_circuit_breaker(&self, path: CriticalPath) {
         let errors = self.errors.read().await;
         if let Some(path_errors) = errors.get(&path) {
-            let recent_errors = path_errors.iter()
+            let recent_errors = path_errors
+                .iter()
                 .filter(|e| e.timestamp.elapsed() < self.circuit_breaker_timeout)
                 .count();
-            
+
             if recent_errors >= self.circuit_breaker_threshold as usize {
                 let mut circuit_breakers = self.circuit_breakers.write().await;
                 circuit_breakers.insert(path, CircuitBreakerStatus::Open);
@@ -649,14 +685,15 @@ impl CriticalErrorHandler {
     pub async fn get_critical_metrics(&self) -> HashMap<CriticalPath, u32> {
         let errors = self.errors.read().await;
         let mut metrics = HashMap::new();
-        
+
         for (path, path_errors) in errors.iter() {
-            let recent_errors = path_errors.iter()
+            let recent_errors = path_errors
+                .iter()
                 .filter(|e| e.timestamp.elapsed() < Duration::from_secs(300)) // 5 minutes
                 .count();
             metrics.insert(path.clone(), recent_errors as u32);
         }
-        
+
         metrics
     }
 
@@ -666,7 +703,11 @@ impl CriticalErrorHandler {
         errors.values().flatten().cloned().collect()
     }
 
-    pub async fn get_recent_errors_by_path(&self, path: &CriticalPath, limit: usize) -> Vec<CriticalError> {
+    pub async fn get_recent_errors_by_path(
+        &self,
+        path: &CriticalPath,
+        limit: usize,
+    ) -> Vec<CriticalError> {
         let errors = self.errors.read().await;
         if let Some(path_errors) = errors.get(path) {
             path_errors.iter().rev().take(limit).cloned().collect()
@@ -677,19 +718,23 @@ impl CriticalErrorHandler {
 
     pub async fn get_all_metrics(&self) -> HashMap<String, u32> {
         let metrics = self.get_critical_metrics().await;
-        metrics.into_iter().map(|(path, count)| (format!("{path:?}"), count)).collect()
+        metrics
+            .into_iter()
+            .map(|(path, count)| (format!("{path:?}"), count))
+            .collect()
     }
-
-
 
     pub async fn health_check(&self) -> HashMap<String, serde_json::Value> {
         let mut health = HashMap::new();
         let circuit_breakers = self.circuit_breakers.read().await;
-        
+
         for (path, status) in circuit_breakers.iter() {
-            health.insert(format!("{path:?}"), serde_json::Value::String(format!("{status:?}")));
+            health.insert(
+                format!("{path:?}"),
+                serde_json::Value::String(format!("{status:?}")),
+            );
         }
-        
+
         health
     }
 
@@ -725,12 +770,12 @@ impl CriticalErrorHandler {
                     retry_count: 0,
                     circuit_breaker_status: CircuitBreakerStatus::Closed,
                 };
-                
+
                 // Record the error
                 self.record_error(path, error.error.clone()).await;
-                
+
                 Err(error)
             }
         }
     }
-} 
+}

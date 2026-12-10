@@ -1,6 +1,6 @@
 //! Token entity for the wallet core
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TokenInfo {
@@ -11,4 +11,4 @@ pub struct TokenInfo {
     pub chain_id: u64,
     pub is_native: bool,
     pub is_stablecoin: bool,
-} 
+}

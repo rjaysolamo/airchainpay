@@ -1,5 +1,5 @@
 //! Constants for the wallet core
-//! 
+//!
 //! This module contains all constants used throughout the wallet core.
 
 // Platform and architecture constants
@@ -67,12 +67,8 @@ pub const MAX_LOG_MESSAGE_LENGTH: usize = 1000;
 pub const ERROR_RETRY_DELAY: u64 = 1000; // milliseconds
 
 // Supported networks
-pub const SUPPORTED_NETWORKS: &[&str] = &[
-    "core_testnet",
-    "base_sepolia",
-    "lisk_sepolia",
-    "holesky",
-];
+pub const SUPPORTED_NETWORKS: &[&str] =
+    &["core_testnet", "base_sepolia", "lisk_sepolia", "holesky"];
 
 // Network configurations
 #[derive(Debug, Clone)]
@@ -165,7 +161,11 @@ pub const ENABLE_HARDWARE_ACCELERATION: bool = true;
 // Development and testing constants
 pub const DEV_MODE: bool = cfg!(debug_assertions);
 pub const TEST_MODE: bool = cfg!(test);
-pub const LOG_LEVEL: &str = if cfg!(debug_assertions) { "debug" } else { "info" };
+pub const LOG_LEVEL: &str = if cfg!(debug_assertions) {
+    "debug"
+} else {
+    "info"
+};
 
 // Cryptographic constants
 pub const ARGON2_MEMORY_COST: u32 = 65536; // 64MB
@@ -257,4 +257,4 @@ mod tests {
         assert_eq!(MIN_PRIVATE_KEY_LENGTH, 66);
         assert_eq!(MAX_PRIVATE_KEY_LENGTH, 66);
     }
-} 
+}

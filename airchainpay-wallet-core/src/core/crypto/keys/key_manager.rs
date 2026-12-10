@@ -1,14 +1,14 @@
 //! Key generation and management
-//! 
+//!
 //! This module contains key generation, derivation, and management functionality
 //! for cryptographic operations in the wallet core.
 
-use crate::shared::error::WalletError;
-use secp256k1::{SecretKey, PublicKey, Secp256k1};
 use super::SecurePrivateKey;
-use bip32::{XPrv, DerivationPath};
-use std::str::FromStr;
 use crate::infrastructure::platform::PlatformStorage;
+use crate::shared::error::WalletError;
+use bip32::{DerivationPath, XPrv};
+use secp256k1::{PublicKey, Secp256k1, SecretKey};
+use std::str::FromStr;
 
 /// Key manager for cryptographic key operations
 pub struct KeyManager<'a> {
@@ -37,7 +37,11 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Import a private key and persist it securely
-    pub fn import_private_key(&self, key_id: &str, key_bytes: &[u8]) -> Result<SecurePrivateKey, WalletError> {
+    pub fn import_private_key(
+        &self,
+        key_id: &str,
+        key_bytes: &[u8],
+    ) -> Result<SecurePrivateKey, WalletError> {
         SecurePrivateKey::from_bytes(key_id.to_string(), key_bytes, self.storage)
     }
 
@@ -45,7 +49,9 @@ impl<'a> KeyManager<'a> {
     pub fn get_private_key(&self, key_id: &str) -> Result<SecurePrivateKey, WalletError> {
         // Verify the key exists in storage
         if !self.storage.exists(key_id)? {
-            return Err(WalletError::crypto("Private key not found in storage".to_string()));
+            return Err(WalletError::crypto(
+                "Private key not found in storage".to_string(),
+            ));
         }
         Ok(SecurePrivateKey::new(key_id.to_string()))
     }
@@ -53,8 +59,12 @@ impl<'a> KeyManager<'a> {
     /// Generate a public key from a private key without loading the private key into memory
     pub fn get_public_key(&self, private_key: &SecurePrivateKey) -> Result<String, WalletError> {
         private_key.with_key(self.storage, |key_bytes| {
-            let secret_key = SecretKey::from_byte_array(key_bytes.try_into().map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?)
-                .map_err(|e| WalletError::crypto(format!("Invalid private key: {}", e)))?;
+            let secret_key = SecretKey::from_byte_array(
+                key_bytes
+                    .try_into()
+                    .map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?,
+            )
+            .map_err(|e| WalletError::crypto(format!("Invalid private key: {}", e)))?;
 
             let public_key = PublicKey::from_secret_key(&self.secp256k1, &secret_key);
             let public_key_bytes = public_key.serialize_uncompressed();
@@ -83,13 +93,26 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Sign a message using a private key without loading it into memory
-    pub fn sign_message(&self, private_key: &SecurePrivateKey, message: &str) -> Result<String, WalletError> {
+    pub fn sign_message(
+        &self,
+        private_key: &SecurePrivateKey,
+        message: &str,
+    ) -> Result<String, WalletError> {
         private_key.with_key(self.storage, |key_bytes| {
-            let secret_key = SecretKey::from_byte_array(key_bytes.try_into().map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?)
-                .map_err(|e| WalletError::crypto(format!("Invalid private key: {}", e)))?;
+            let secret_key = SecretKey::from_byte_array(
+                key_bytes
+                    .try_into()
+                    .map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?,
+            )
+            .map_err(|e| WalletError::crypto(format!("Invalid private key: {}", e)))?;
 
             let message_hash = self.keccak256(message.as_bytes());
-            let message_hash = secp256k1::Message::from_digest(message_hash.as_slice().try_into().map_err(|_| WalletError::crypto("Invalid message hash length".to_string()))?);
+            let message_hash = secp256k1::Message::from_digest(
+                message_hash
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| WalletError::crypto("Invalid message hash length".to_string()))?,
+            );
 
             let signature = self.secp256k1.sign_ecdsa(message_hash, &secret_key);
             let signature_bytes = signature.serialize_compact();
@@ -99,39 +122,51 @@ impl<'a> KeyManager<'a> {
     }
 
     /// Derive a private key from a seed phrase without storing the seed phrase in memory
-    pub fn derive_private_key_from_seed(&self, seed_phrase: &str, key_id: &str) -> Result<SecurePrivateKey, WalletError> {
+    pub fn derive_private_key_from_seed(
+        &self,
+        seed_phrase: &str,
+        key_id: &str,
+    ) -> Result<SecurePrivateKey, WalletError> {
         use bip39::Mnemonic;
-        
+
         // Parse the mnemonic
         let mnemonic = Mnemonic::parse_in_normalized(bip39::Language::English, seed_phrase)
             .map_err(|e| WalletError::validation(format!("Invalid BIP39 seed phrase: {}", e)))?;
-        
+
         let seed = bip32::Seed::new(mnemonic.to_seed_normalized("")); // No passphrase
-        
+
         // Derive the BIP32 root key
         let xprv = XPrv::new(seed.as_bytes())
             .map_err(|e| WalletError::crypto(format!("Failed to create XPrv: {}", e)))?;
-        
+
         // Standard Ethereum path: m/44'/60'/0'/0/0
         let derivation_path = DerivationPath::from_str("m/44'/60'/0'/0/0")
             .map_err(|e| WalletError::crypto(format!("Invalid derivation path: {}", e)))?;
-        
+
         let mut child_xprv = xprv;
         for child_number in derivation_path.into_iter() {
-            child_xprv = child_xprv.derive_child(child_number)
+            child_xprv = child_xprv
+                .derive_child(child_number)
                 .map_err(|e| WalletError::crypto(format!("Failed to derive child XPrv: {}", e)))?;
         }
-        
+
         let private_key_bytes = child_xprv.private_key().to_bytes();
-        
+
         // Store the derived private key securely
         SecurePrivateKey::from_bytes(key_id.to_string(), &private_key_bytes, self.storage)
     }
 
     /// Validate a private key without loading it into memory
-    pub fn validate_private_key(&self, private_key: &SecurePrivateKey) -> Result<bool, WalletError> {
+    pub fn validate_private_key(
+        &self,
+        private_key: &SecurePrivateKey,
+    ) -> Result<bool, WalletError> {
         private_key.with_key(self.storage, |key_bytes| {
-            let secret_key = SecretKey::from_byte_array(key_bytes.try_into().map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?);
+            let secret_key = SecretKey::from_byte_array(
+                key_bytes
+                    .try_into()
+                    .map_err(|_| WalletError::crypto("Invalid private key length".to_string()))?,
+            );
             Ok(secret_key.is_ok())
         })
     }
@@ -165,26 +200,38 @@ impl<'a> KeyManager<'a> {
 
     /// Keccak256 hash function
     fn keccak256(&self, data: &[u8]) -> Vec<u8> {
-        use sha3::{Keccak256, Digest};
+        use sha3::{Digest, Keccak256};
         let mut hasher = Keccak256::new();
         hasher.update(data);
         hasher.finalize().to_vec()
     }
 
     // --- Minimal wallet storage and BLE payment methods ---
-    pub async fn load_wallet(&self, wallet_id: &str, password: &str) -> Result<crate::domain::Wallet, WalletError> {
+    pub async fn load_wallet(
+        &self,
+        wallet_id: &str,
+        password: &str,
+    ) -> Result<crate::domain::Wallet, WalletError> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.load_wallet(wallet_id, password).await
     }
 
-    pub async fn backup_wallet(&self, wallet: &crate::domain::Wallet, password: &str) -> Result<crate::shared::types::WalletBackupInfo, WalletError> {
+    pub async fn backup_wallet(
+        &self,
+        wallet: &crate::domain::Wallet,
+        password: &str,
+    ) -> Result<crate::shared::types::WalletBackupInfo, WalletError> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.backup_wallet(wallet, password).await
     }
 
-    pub async fn restore_wallet(&self, backup: &crate::shared::types::WalletBackupInfo, password: &str) -> Result<crate::domain::Wallet, WalletError> {
+    pub async fn restore_wallet(
+        &self,
+        backup: &crate::shared::types::WalletBackupInfo,
+        password: &str,
+    ) -> Result<crate::domain::Wallet, WalletError> {
         use crate::core::storage::StorageManager;
         let storage = StorageManager::new();
         storage.restore_wallet(backup, password).await
@@ -213,35 +260,46 @@ mod tests {
 
     impl PlatformStorage for MockStorage {
         fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
-            let mut storage = self.data.lock()
+            let mut storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage write");
             storage.insert(key.to_string(), data.to_vec());
             Ok(())
         }
 
         fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage read");
-            storage.get(key)
+            storage
+                .get(key)
                 .cloned()
                 .ok_or_else(|| WalletError::crypto("Key not found".to_string()))
         }
 
         fn delete(&self, key: &str) -> Result<(), WalletError> {
-            let mut storage = self.data.lock()
+            let mut storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage delete");
             storage.remove(key);
             Ok(())
         }
 
         fn exists(&self, key: &str) -> Result<bool, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage exists check");
             Ok(storage.contains_key(key))
         }
 
         fn list_keys(&self) -> Result<Vec<String>, WalletError> {
-            let storage = self.data.lock()
+            let storage = self
+                .data
+                .lock()
                 .expect("Failed to acquire lock for storage list");
             Ok(storage.keys().cloned().collect())
         }
@@ -258,7 +316,8 @@ mod tests {
     fn test_private_key_generation() {
         let storage = MockStorage::new();
         let manager = KeyManager::new(&storage);
-        let private_key = manager.generate_private_key("test_key")
+        let private_key = manager
+            .generate_private_key("test_key")
             .expect("Failed to generate private key");
         assert_eq!(private_key.key_id(), "test_key");
     }
@@ -267,9 +326,11 @@ mod tests {
     fn test_public_key_generation() {
         let storage = MockStorage::new();
         let manager = KeyManager::new(&storage);
-        let private_key = manager.generate_private_key("test_public_key")
+        let private_key = manager
+            .generate_private_key("test_public_key")
             .expect("Failed to generate private key");
-        let public_key = manager.get_public_key(&private_key)
+        let public_key = manager
+            .get_public_key(&private_key)
             .expect("Failed to get public key");
         assert!(!public_key.is_empty());
         assert_eq!(public_key.len(), 130); // 65 bytes * 2 for hex
@@ -279,11 +340,14 @@ mod tests {
     fn test_address_generation() {
         let storage = MockStorage::new();
         let manager = KeyManager::new(&storage);
-        let private_key = manager.generate_private_key("test_address")
+        let private_key = manager
+            .generate_private_key("test_address")
             .expect("Failed to generate private key");
-        let public_key = manager.get_public_key(&private_key)
+        let public_key = manager
+            .get_public_key(&private_key)
             .expect("Failed to get public key");
-        let address = manager.get_address(&public_key)
+        let address = manager
+            .get_address(&public_key)
             .expect("Failed to get address");
         assert!(address.starts_with("0x"));
         assert_eq!(address.len(), 42); // 0x + 40 hex chars
@@ -293,10 +357,12 @@ mod tests {
     fn test_message_signing() {
         let storage = MockStorage::new();
         let manager = KeyManager::new(&storage);
-        let private_key = manager.generate_private_key("test_signing")
+        let private_key = manager
+            .generate_private_key("test_signing")
             .expect("Failed to generate private key");
         let message = "Hello, World!";
-        let signature = manager.sign_message(&private_key, message)
+        let signature = manager
+            .sign_message(&private_key, message)
             .expect("Failed to sign message");
         assert!(!signature.is_empty());
     }
@@ -307,8 +373,9 @@ mod tests {
         let manager = KeyManager::new(&storage);
         // Use a valid BIP39 seed phrase (12 words)
         let seed_phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-        let private_key = manager.derive_private_key_from_seed(seed_phrase, "test_id")
+        let private_key = manager
+            .derive_private_key_from_seed(seed_phrase, "test_id")
             .expect("Failed to derive private key from seed");
         assert_eq!(private_key.key_id(), "test_id");
     }
-} 
+}

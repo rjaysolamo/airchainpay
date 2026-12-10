@@ -1,14 +1,14 @@
 #![allow(dead_code, unused_variables)]
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Deserialize, Serialize};
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
 // Remove logger import and replace with simple logging
 // use crate::logger::Logger;
-use std::time::{SystemTime, UNIX_EPOCH};
 use crate::infrastructure::monitoring::manager::MonitoringManager;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditEvent {
@@ -126,10 +126,10 @@ impl AuditLogger {
         }
 
         let mut events = self.events.write().await;
-        
+
         // Add event to memory
         events.push(event.clone());
-        
+
         // Maintain max events limit
         if events.len() > self.max_events {
             events.remove(0);
@@ -151,9 +151,13 @@ impl AuditLogger {
 
         // Log to console based on severity
         match event.severity {
-            AuditSeverity::Critical => println!("🚨 AUDIT CRITICAL: {} - {}", event.action, event.resource),
+            AuditSeverity::Critical => {
+                println!("🚨 AUDIT CRITICAL: {} - {}", event.action, event.resource)
+            }
             AuditSeverity::High => println!("⚠️ AUDIT HIGH: {} - {}", event.action, event.resource),
-            AuditSeverity::Medium => println!("ℹ️ AUDIT MEDIUM: {} - {}", event.action, event.resource),
+            AuditSeverity::Medium => {
+                println!("ℹ️ AUDIT MEDIUM: {} - {}", event.action, event.resource)
+            }
             AuditSeverity::Low => println!("🔍 AUDIT LOW: {} - {}", event.action, event.resource),
         }
 
@@ -247,7 +251,11 @@ impl AuditLogger {
             error_message,
             session_id: None,
             request_id,
-            severity: if success { AuditSeverity::Medium } else { AuditSeverity::High },
+            severity: if success {
+                AuditSeverity::Medium
+            } else {
+                AuditSeverity::High
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -277,7 +285,11 @@ impl AuditLogger {
             error_message,
             session_id: None,
             request_id: None,
-            severity: if success { AuditSeverity::Low } else { AuditSeverity::Critical },
+            severity: if success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::Critical
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -293,7 +305,10 @@ impl AuditLogger {
         request_id: Option<String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut details = HashMap::new();
-        details.insert("endpoint".to_string(), serde_json::Value::String(endpoint.to_string()));
+        details.insert(
+            "endpoint".to_string(),
+            serde_json::Value::String(endpoint.to_string()),
+        );
 
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -328,11 +343,25 @@ impl AuditLogger {
         request_id: Option<String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut details = HashMap::new();
-        details.insert("original_size".to_string(), serde_json::Value::Number(serde_json::Number::from(original_size)));
-        details.insert("compressed_size".to_string(), serde_json::Value::Number(serde_json::Number::from(compressed_size)));
-        details.insert("compression_ratio".to_string(), serde_json::Value::Number(serde_json::Number::from_f64(
-            if original_size > 0 { compressed_size as f64 / original_size as f64 } else { 0.0 }
-        ).unwrap_or(serde_json::Number::from(0))));
+        details.insert(
+            "original_size".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(original_size)),
+        );
+        details.insert(
+            "compressed_size".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(compressed_size)),
+        );
+        details.insert(
+            "compression_ratio".to_string(),
+            serde_json::Value::Number(
+                serde_json::Number::from_f64(if original_size > 0 {
+                    compressed_size as f64 / original_size as f64
+                } else {
+                    0.0
+                })
+                .unwrap_or(serde_json::Number::from(0)),
+            ),
+        );
 
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -349,7 +378,11 @@ impl AuditLogger {
             error_message,
             session_id: None,
             request_id,
-            severity: if success { AuditSeverity::Low } else { AuditSeverity::Medium },
+            severity: if success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::Medium
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -357,17 +390,24 @@ impl AuditLogger {
         self.log_event(event).await
     }
 
-
-
     pub async fn log_api_request(
         &self,
         params: ApiRequestParams,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut details = HashMap::new();
-        details.insert("endpoint".to_string(), serde_json::Value::String(params.endpoint.clone()));
-        details.insert("method".to_string(), serde_json::Value::String(params.method.clone()));
+        details.insert(
+            "endpoint".to_string(),
+            serde_json::Value::String(params.endpoint.clone()),
+        );
+        details.insert(
+            "method".to_string(),
+            serde_json::Value::String(params.method.clone()),
+        );
         if let Some(time) = params.response_time {
-            details.insert("response_time_ms".to_string(), serde_json::Value::Number(serde_json::Number::from(time)));
+            details.insert(
+                "response_time_ms".to_string(),
+                serde_json::Value::Number(serde_json::Number::from(time)),
+            );
         }
 
         let event = AuditEvent {
@@ -385,7 +425,11 @@ impl AuditLogger {
             error_message: params.error_message,
             session_id: None,
             request_id: params.request_id,
-            severity: if params.success { AuditSeverity::Low } else { AuditSeverity::Medium },
+            severity: if params.success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::Medium
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -406,13 +450,22 @@ impl AuditLogger {
             user_agent: params.user_agent,
             device_id: None,
             resource: "authentication".to_string(),
-            action: if params.success { "login" } else { "failed_login" }.to_string(),
+            action: if params.success {
+                "login"
+            } else {
+                "failed_login"
+            }
+            .to_string(),
             details: HashMap::new(),
             success: params.success,
             error_message: params.error_message,
             session_id: params.session_id,
             request_id: params.request_id,
-            severity: if params.success { AuditSeverity::Low } else { AuditSeverity::Medium },
+            severity: if params.success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::Medium
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -426,10 +479,16 @@ impl AuditLogger {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut details = HashMap::new();
         if let Some(hash) = &params.tx_hash {
-            details.insert("tx_hash".to_string(), serde_json::Value::String(hash.clone()));
+            details.insert(
+                "tx_hash".to_string(),
+                serde_json::Value::String(hash.clone()),
+            );
         }
         if let Some(chain) = params.chain_id {
-            details.insert("chain_id".to_string(), serde_json::Value::Number(serde_json::Number::from(chain)));
+            details.insert(
+                "chain_id".to_string(),
+                serde_json::Value::Number(serde_json::Number::from(chain)),
+            );
         }
 
         let event = AuditEvent {
@@ -441,13 +500,22 @@ impl AuditLogger {
             user_agent: params.user_agent,
             device_id: None,
             resource: "transaction".to_string(),
-            action: if params.success { "execute" } else { "failed_execute" }.to_string(),
+            action: if params.success {
+                "execute"
+            } else {
+                "failed_execute"
+            }
+            .to_string(),
             details,
             success: params.success,
             error_message: params.error_message,
             session_id: None,
             request_id: params.request_id,
-            severity: if params.success { AuditSeverity::Low } else { AuditSeverity::High },
+            severity: if params.success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::High
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -491,7 +559,10 @@ impl AuditLogger {
         details: HashMap<String, serde_json::Value>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let mut details = details;
-        details.insert("duration_ms".to_string(), serde_json::Value::Number(serde_json::Number::from(duration_ms)));
+        details.insert(
+            "duration_ms".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(duration_ms)),
+        );
 
         let event = AuditEvent {
             id: Uuid::new_v4().to_string(),
@@ -508,7 +579,11 @@ impl AuditLogger {
             error_message: None,
             session_id: None,
             request_id: None,
-            severity: if success { AuditSeverity::Low } else { AuditSeverity::Medium },
+            severity: if success {
+                AuditSeverity::Low
+            } else {
+                AuditSeverity::Medium
+            },
             metadata: HashMap::new(),
             server_info: Self::get_server_info(),
         };
@@ -518,9 +593,10 @@ impl AuditLogger {
 
     pub async fn get_events(&self, filter: Option<AuditFilter>) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        
+
         if let Some(filter) = filter {
-            events.iter()
+            events
+                .iter()
                 .filter(|event| {
                     // Filter by event type
                     if let Some(ref event_types) = filter.event_types {
@@ -593,9 +669,14 @@ impl AuditLogger {
         }
     }
 
-    pub async fn get_events_by_type(&self, event_type: AuditEventType, limit: Option<usize>) -> Vec<AuditEvent> {
+    pub async fn get_events_by_type(
+        &self,
+        event_type: AuditEventType,
+        limit: Option<usize>,
+    ) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| event.event_type == event_type)
             .cloned()
             .collect();
@@ -608,12 +689,14 @@ impl AuditLogger {
     }
 
     pub async fn get_security_events(&self, limit: Option<usize>) -> Vec<AuditEvent> {
-        self.get_events_by_type(AuditEventType::Security, limit).await
+        self.get_events_by_type(AuditEventType::Security, limit)
+            .await
     }
 
     pub async fn get_failed_events(&self, limit: Option<usize>) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| !event.success)
             .cloned()
             .collect();
@@ -627,7 +710,8 @@ impl AuditLogger {
 
     pub async fn get_events_by_user(&self, user_id: &str, limit: Option<usize>) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| event.user_id.as_ref() == Some(&user_id.to_string()))
             .cloned()
             .collect();
@@ -639,9 +723,14 @@ impl AuditLogger {
         }
     }
 
-    pub async fn get_events_by_ip(&self, ip_address: &str, limit: Option<usize>) -> Vec<AuditEvent> {
+    pub async fn get_events_by_ip(
+        &self,
+        ip_address: &str,
+        limit: Option<usize>,
+    ) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| event.ip_address.as_ref() == Some(&ip_address.to_string()))
             .cloned()
             .collect();
@@ -653,9 +742,14 @@ impl AuditLogger {
         }
     }
 
-    pub async fn get_events_by_device(&self, device_id: &str, limit: Option<usize>) -> Vec<AuditEvent> {
+    pub async fn get_events_by_device(
+        &self,
+        device_id: &str,
+        limit: Option<usize>,
+    ) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| event.device_id.as_ref() == Some(&device_id.to_string()))
             .cloned()
             .collect();
@@ -669,7 +763,8 @@ impl AuditLogger {
 
     pub async fn get_critical_events(&self, limit: Option<usize>) -> Vec<AuditEvent> {
         let events = self.events.read().await;
-        let filtered: Vec<AuditEvent> = events.iter()
+        let filtered: Vec<AuditEvent> = events
+            .iter()
             .filter(|event| event.severity == AuditSeverity::Critical)
             .cloned()
             .collect();
@@ -683,18 +778,35 @@ impl AuditLogger {
 
     pub async fn get_audit_stats(&self) -> AuditStats {
         let events = self.events.read().await;
-        
+
         let total_events = events.len();
-        let critical_events = events.iter().filter(|e| e.severity == AuditSeverity::Critical).count();
-        let high_events = events.iter().filter(|e| e.severity == AuditSeverity::High).count();
-        let medium_events = events.iter().filter(|e| e.severity == AuditSeverity::Medium).count();
-        let low_events = events.iter().filter(|e| e.severity == AuditSeverity::Low).count();
+        let critical_events = events
+            .iter()
+            .filter(|e| e.severity == AuditSeverity::Critical)
+            .count();
+        let high_events = events
+            .iter()
+            .filter(|e| e.severity == AuditSeverity::High)
+            .count();
+        let medium_events = events
+            .iter()
+            .filter(|e| e.severity == AuditSeverity::Medium)
+            .count();
+        let low_events = events
+            .iter()
+            .filter(|e| e.severity == AuditSeverity::Low)
+            .count();
         let failed_events = events.iter().filter(|e| !e.success).count();
-        let security_events = events.iter().filter(|e| e.event_type == AuditEventType::Security).count();
+        let security_events = events
+            .iter()
+            .filter(|e| e.event_type == AuditEventType::Security)
+            .count();
 
         let mut event_type_counts = HashMap::new();
         for event in events.iter() {
-            *event_type_counts.entry(format!("{:?}", event.event_type)).or_insert(0) += 1;
+            *event_type_counts
+                .entry(format!("{:?}", event.event_type))
+                .or_insert(0) += 1;
         }
 
         AuditStats {
@@ -772,7 +884,8 @@ pub struct AuditStats {
     pub newest_event: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Clone)]pub struct ApiRequestParams {
+#[derive(Debug, Clone)]
+pub struct ApiRequestParams {
     pub endpoint: String,
     pub method: String,
     pub user_id: Option<String>,

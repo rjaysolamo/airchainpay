@@ -1,14 +1,14 @@
+use super::{PasswordAlgorithm, PasswordConfig};
 use crate::shared::error::WalletError;
 use crate::shared::WalletResult;
+use argon2::password_hash::SaltString;
+use argon2::PasswordHasher;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use base64::Engine;
 use pbkdf2::pbkdf2;
 use rand_core::OsRng;
 use rand_core::RngCore;
 use zeroize::Zeroize;
-use super::{PasswordConfig, PasswordAlgorithm};
-use argon2::PasswordHasher;
-use argon2::password_hash::SaltString;
-use base64::Engine;
 
 /// Secure password hasher
 pub struct WalletPasswordHasher {
@@ -27,7 +27,7 @@ impl WalletPasswordHasher {
     /// Hash a password securely
     pub fn hash_password(&self, password: &str) -> WalletResult<String> {
         let salt = self.generate_salt();
-        
+
         match self.config.algorithm {
             PasswordAlgorithm::Argon2 => self.hash_argon2(password, &salt),
             PasswordAlgorithm::PBKDF2 => self.hash_pbkdf2(password, &salt),
@@ -60,14 +60,12 @@ impl WalletPasswordHasher {
                 self.config.iterations,
                 self.config.parallelism,
                 Some(self.config.salt_length),
-            ).map_err(|e| WalletError::crypto(e.to_string()))?,
+            )
+            .map_err(|e| WalletError::crypto(e.to_string()))?,
         );
 
         let salt_str = SaltString::encode_b64(salt).unwrap();
-        let password_hash = argon2.hash_password(
-            password.as_bytes(),
-            &salt_str,
-        )?;
+        let password_hash = argon2.hash_password(password.as_bytes(), &salt_str)?;
 
         Ok(password_hash.to_string())
     }
@@ -75,7 +73,9 @@ impl WalletPasswordHasher {
     /// Verify password using Argon2
     fn verify_argon2(&self, password: &str, hash: &str) -> WalletResult<bool> {
         let password_hash = PasswordHash::new(hash)?;
-        Ok(Argon2::default().verify_password(password.as_bytes(), &password_hash).is_ok())
+        Ok(Argon2::default()
+            .verify_password(password.as_bytes(), &password_hash)
+            .is_ok())
     }
 
     /// Hash password using PBKDF2
@@ -88,7 +88,8 @@ impl WalletPasswordHasher {
             salt,
             self.config.iterations,
             &mut key,
-        ).map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
+        )
+        .map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
         let hash = format!(
             "$pbkdf2-sha256${}${}${}",
             self.config.iterations,
@@ -104,13 +105,18 @@ impl WalletPasswordHasher {
         // PHC format: $pbkdf2-sha256$<iterations>$<base64(salt)>$<base64(hash)>
         let parts: Vec<&str> = hash.split('$').collect();
         if parts.len() != 5 || parts[1] != "pbkdf2-sha256" {
-            return Err(WalletError::Crypto("Invalid PBKDF2 PHC hash format".to_string()));
+            return Err(WalletError::Crypto(
+                "Invalid PBKDF2 PHC hash format".to_string(),
+            ));
         }
-        let iterations: u32 = parts[2].parse()
+        let iterations: u32 = parts[2]
+            .parse()
             .map_err(|_| WalletError::Crypto("Invalid iterations in hash".to_string()))?;
-        let salt = base64::engine::general_purpose::STANDARD.decode(parts[3])
+        let salt = base64::engine::general_purpose::STANDARD
+            .decode(parts[3])
             .map_err(|_| WalletError::Crypto("Invalid salt encoding".to_string()))?;
-        let stored_key = base64::engine::general_purpose::STANDARD.decode(parts[4])
+        let stored_key = base64::engine::general_purpose::STANDARD
+            .decode(parts[4])
             .map_err(|_| WalletError::Crypto("Invalid key encoding".to_string()))?;
         let mut computed_key = vec![0u8; stored_key.len()];
         pbkdf2::<hmac::Hmac<sha2::Sha256>>(
@@ -118,7 +124,8 @@ impl WalletPasswordHasher {
             &salt,
             iterations,
             &mut computed_key,
-        ).map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
+        )
+        .map_err(|e| WalletError::Crypto(format!("PBKDF2 error: {:?}", e)))?;
         let result = computed_key == stored_key;
         computed_key.zeroize();
         Ok(result)
@@ -145,7 +152,7 @@ mod tests {
     fn test_hash_password() {
         let hasher = WalletPasswordHasher::new_default();
         let password = "my_secure_password";
-        
+
         let hash = hasher.hash_password(password).unwrap();
         assert!(!hash.is_empty());
         assert_ne!(hash, password);
@@ -155,7 +162,7 @@ mod tests {
     fn test_verify_password() {
         let hasher = WalletPasswordHasher::new_default();
         let password = "my_secure_password";
-        
+
         let hash = hasher.hash_password(password).unwrap();
         let is_valid = hasher.verify_password(password, &hash).unwrap();
         assert!(is_valid);
@@ -166,7 +173,7 @@ mod tests {
         let hasher = WalletPasswordHasher::new_default();
         let password = "my_secure_password";
         let wrong_password = "wrong_password";
-        
+
         let hash = hasher.hash_password(password).unwrap();
         let is_valid = hasher.verify_password(wrong_password, &hash).unwrap();
         assert!(!is_valid);
@@ -176,7 +183,7 @@ mod tests {
     fn test_empty_password() {
         let hasher = WalletPasswordHasher::new_default();
         let password = "";
-        
+
         let hash = hasher.hash_password(password).unwrap();
         let is_valid = hasher.verify_password(password, &hash).unwrap();
         assert!(is_valid);
@@ -186,7 +193,7 @@ mod tests {
     fn test_long_password() {
         let hasher = WalletPasswordHasher::new_default();
         let password = "a".repeat(1000);
-        
+
         let hash = hasher.hash_password(&password).unwrap();
         let is_valid = hasher.verify_password(&password, &hash).unwrap();
         assert!(is_valid);
@@ -196,10 +203,10 @@ mod tests {
     fn test_different_salts_produce_different_hashes() {
         let hasher = WalletPasswordHasher::new_default();
         let password = "my_secure_password";
-        
+
         let hash1 = hasher.hash_password(password).unwrap();
         let hash2 = hasher.hash_password(password).unwrap();
-        
+
         assert_ne!(hash1, hash2);
     }
-} 
+}

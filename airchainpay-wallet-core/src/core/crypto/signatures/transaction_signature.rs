@@ -25,7 +25,7 @@ mod tests {
             v: 27,
             signature: "test_signature".to_string(),
         };
-        
+
         assert_eq!(signature.r, "1234567890abcdef");
         assert_eq!(signature.s, "abcdef1234567890");
         assert_eq!(signature.v, 27);
@@ -39,10 +39,10 @@ mod tests {
             v: 27,
             signature: "test_signature".to_string(),
         };
-        
+
         let hex = signature.to_hex();
         assert!(hex.starts_with("0x"));
         assert!(hex.contains("1234567890abcdef"));
         assert!(hex.contains("abcdef1234567890"));
     }
-} 
+}

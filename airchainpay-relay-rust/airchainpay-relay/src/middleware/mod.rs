@@ -1,31 +1,30 @@
 #![allow(dead_code, unused_variables)]
+use crate::infrastructure::monitoring::manager::MonitoringManager;
+use crate::middleware::metrics::MetricsCollector;
 use actix_web::{
     dev::{Service, ServiceRequest, ServiceResponse, Transform},
     Error, HttpResponse,
 };
 use futures::future::{ready, Ready};
-use std::sync::Arc;
-use std::collections::HashMap;
-use crate::middleware::metrics::MetricsCollector;
-use crate::infrastructure::monitoring::manager::MonitoringManager;
-use std::marker::PhantomData;
-use futures_util::future::LocalBoxFuture;
 use futures::task::{Context, Poll};
+use futures_util::future::LocalBoxFuture;
+use std::collections::HashMap;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 pub mod auth;
+pub mod critical_error_middleware;
 pub mod error_handling;
 pub mod input_validation;
-pub mod rate_limiting;
 pub mod metrics;
+pub mod rate_limiting;
 pub mod security;
-pub mod critical_error_middleware;
 
 // Re-export security components
 pub use security::SecurityConfig;
 
 // Re-export authentication components
 pub use auth::{AuthConfig, AuthMiddleware, Role};
-
 
 // Re-export error handling components
 
@@ -111,7 +110,7 @@ where
         Box::pin(async move {
             // Apply comprehensive security checks
             let req = req;
-            
+
             // 1. Request size validation
             if let Some(content_length) = req.headers().get("content-length") {
                 if let Ok(length) = content_length.to_str().unwrap_or("0").parse::<usize>() {
@@ -133,8 +132,9 @@ where
             if req.method() == actix_web::http::Method::POST {
                 if let Some(content_type) = req.headers().get("content-type") {
                     let content_type_str = content_type.to_str().unwrap_or("");
-                    if !content_type_str.contains("application/json") && 
-                       !content_type_str.contains("application/x-www-form-urlencoded") {
+                    if !content_type_str.contains("application/json")
+                        && !content_type_str.contains("application/x-www-form-urlencoded")
+                    {
                         return Ok(req.into_response(
                             HttpResponse::BadRequest()
                                 .json(serde_json::json!({
@@ -148,8 +148,16 @@ where
             }
 
             // 3. Suspicious activity detection
-            let client_ip = req.connection_info().peer_addr().unwrap_or("unknown").to_string();
-            let user_agent = req.headers().get("user-agent").map(|h| h.to_str().unwrap_or("")).unwrap_or("");
+            let client_ip = req
+                .connection_info()
+                .peer_addr()
+                .unwrap_or("unknown")
+                .to_string();
+            let user_agent = req
+                .headers()
+                .get("user-agent")
+                .map(|h| h.to_str().unwrap_or(""))
+                .unwrap_or("");
             let path = req.path().to_string();
 
             if is_suspicious_request(&client_ip, user_agent, &path) {
@@ -181,10 +189,10 @@ where
             // Call the inner service
             let fut = service.call(req);
             let res = fut.await?;
-            
+
             // Apply security headers to response
             let res = apply_comprehensive_security_headers(res, &config);
-            
+
             Ok(res.map_into_boxed_body())
         })
     }
@@ -194,17 +202,41 @@ fn is_suspicious_request(ip: &str, user_agent: &str, path: &str) -> bool {
     // Enhanced suspicious pattern detection
     let suspicious_ips = ["127.0.0.1", "::1", "0.0.0.0", "localhost"];
     let suspicious_user_agents = vec![
-        "bot", "crawler", "spider", "scraper", "curl", "wget", "python", "java",
-        "nmap", "sqlmap", "nikto", "dirbuster", "gobuster"
+        "bot",
+        "crawler",
+        "spider",
+        "scraper",
+        "curl",
+        "wget",
+        "python",
+        "java",
+        "nmap",
+        "sqlmap",
+        "nikto",
+        "dirbuster",
+        "gobuster",
     ];
     let suspicious_paths = vec![
-        "/admin", "/config", "/debug", "/test", "/php", "/wp-admin", "/wp-login",
-        "/phpmyadmin", "/mysql", "/sql", "/backup", "/.env", "/.git"
+        "/admin",
+        "/config",
+        "/debug",
+        "/test",
+        "/php",
+        "/wp-admin",
+        "/wp-login",
+        "/phpmyadmin",
+        "/mysql",
+        "/sql",
+        "/backup",
+        "/.env",
+        "/.git",
     ];
 
-    suspicious_ips.contains(&ip) ||
-    suspicious_user_agents.iter().any(|ua| user_agent.to_lowercase().contains(ua)) ||
-    suspicious_paths.iter().any(|p| path.contains(p))
+    suspicious_ips.contains(&ip)
+        || suspicious_user_agents
+            .iter()
+            .any(|ua| user_agent.to_lowercase().contains(ua))
+        || suspicious_paths.iter().any(|p| path.contains(p))
 }
 
 #[derive(Debug)]
@@ -233,7 +265,10 @@ fn log_security_event_with_params(params: SecurityEventParams) {
     }
 }
 
-fn validate_request_input(req: &ServiceRequest, _config: &EnhancedSecurityConfig) -> Result<(), String> {
+fn validate_request_input(
+    req: &ServiceRequest,
+    _config: &EnhancedSecurityConfig,
+) -> Result<(), String> {
     // Validate URL parameters
     for (key, value) in req.query_string().split('&').filter_map(|pair| {
         let mut parts = pair.splitn(2, '=');
@@ -257,8 +292,8 @@ fn validate_request_input(req: &ServiceRequest, _config: &EnhancedSecurityConfig
 fn validate_input(input: &str) -> Result<(), String> {
     // Check for SQL injection patterns
     let sql_patterns = [
-        "SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE",
-        "UNION", "OR", "AND", "EXEC", "EXECUTE", "SCRIPT"
+        "SELECT", "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "UNION", "OR", "AND", "EXEC",
+        "EXECUTE", "SCRIPT",
     ];
 
     let input_upper = input.to_uppercase();
@@ -270,8 +305,14 @@ fn validate_input(input: &str) -> Result<(), String> {
 
     // Check for XSS patterns
     let xss_patterns = [
-        "<script>", "javascript:", "onload=", "onerror=",
-        "onclick=", "onmouseover=", "eval(", "alert("
+        "<script>",
+        "javascript:",
+        "onload=",
+        "onerror=",
+        "onclick=",
+        "onmouseover=",
+        "eval(",
+        "alert(",
     ];
 
     let input_lower = input.to_lowercase();
@@ -299,7 +340,10 @@ fn validate_input(input: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn apply_comprehensive_security_headers<B>(res: ServiceResponse<B>, _config: &EnhancedSecurityConfig) -> ServiceResponse<B>
+fn apply_comprehensive_security_headers<B>(
+    res: ServiceResponse<B>,
+    _config: &EnhancedSecurityConfig,
+) -> ServiceResponse<B>
 where
     B: actix_web::body::MessageBody + 'static,
 {

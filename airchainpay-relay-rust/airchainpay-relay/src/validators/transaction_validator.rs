@@ -1,12 +1,12 @@
 use crate::infrastructure::config::Config;
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
+use ethers::core::utils::rlp::{Decodable, Rlp};
+use ethers::types::{Transaction, U256};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use ethers::types::{Transaction, U256};
-use ethers::core::utils::rlp::{Rlp, Decodable};
+use tokio::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ValidationResult {
@@ -37,9 +37,13 @@ impl TransactionValidator {
         };
         if let Err(e) = self.validate_transaction_format(signed_tx) {
             result.valid = false;
-            result.errors.push(format!("Invalid transaction format: {e}"));
+            result
+                .errors
+                .push(format!("Invalid transaction format: {e}"));
         }
-        let chain_id = self.extract_chain_id_from_transaction(signed_tx).unwrap_or(self.config.chain_id);
+        let chain_id = self
+            .extract_chain_id_from_transaction(signed_tx)
+            .unwrap_or(self.config.chain_id);
         if let Err(e) = self.validate_chain_id(chain_id) {
             result.valid = false;
             result.errors.push(format!("Invalid chain ID: {e}"));
@@ -61,11 +65,15 @@ impl TransactionValidator {
             result.errors.push(format!("Invalid gas limits: {e}"));
         }
         if let Err(e) = self.validate_nonce(signed_tx, chain_id).await {
-            result.warnings.push(format!("Nonce validation warning: {e}"));
+            result
+                .warnings
+                .push(format!("Nonce validation warning: {e}"));
         }
         if let Err(e) = self.validate_contract_interaction(signed_tx, chain_id) {
             result.valid = false;
-            result.errors.push(format!("Invalid contract interaction: {e}"));
+            result
+                .errors
+                .push(format!("Invalid contract interaction: {e}"));
         }
         // Rate limit per client. We key by the recovered signer address so that
         // one abusive sender cannot exhaust the shared budget for everyone.
@@ -81,7 +89,7 @@ impl TransactionValidator {
             result.valid = false;
             result.errors.push(format!("Rate limit exceeded: {e}"));
         }
-        
+
         // Validate native transfer amount ONLY for plain native-value transfers.
         //
         // Contract interactions (ERC-20 transfers, executeMetaTransaction, pay(),
@@ -95,10 +103,12 @@ impl TransactionValidator {
         if let Ok(tx) = self.decode_transaction(signed_tx) {
             if let Err(e) = Self::validate_amount_for_tx(&tx) {
                 result.valid = false;
-                result.errors.push(format!("Invalid transaction amount: {e}"));
+                result
+                    .errors
+                    .push(format!("Invalid transaction amount: {e}"));
             }
         }
-        
+
         Ok(result)
     }
 
@@ -117,7 +127,9 @@ impl TransactionValidator {
 
     fn validate_chain_id(&self, chain_id: u64) -> Result<()> {
         // Use supported_chains from config
-        if !self.config.supported_chains.is_empty() && !self.config.supported_chains.contains_key(&chain_id) {
+        if !self.config.supported_chains.is_empty()
+            && !self.config.supported_chains.contains_key(&chain_id)
+        {
             return Err(anyhow!("Chain ID {chain_id} is not supported"));
         }
         Ok(())
@@ -128,7 +140,11 @@ impl TransactionValidator {
         // Optionally make max_size configurable
         let max_size = 128000;
         if size > max_size {
-            return Err(anyhow!("Transaction too large: {} bytes (max: {})", size, max_size));
+            return Err(anyhow!(
+                "Transaction too large: {} bytes (max: {})",
+                size,
+                max_size
+            ));
         }
         Ok(())
     }
@@ -194,23 +210,29 @@ impl TransactionValidator {
     }
 
     fn extract_gas_limit_from_transaction(&self, signed_tx: &str) -> Option<u64> {
-        self.decode_transaction(signed_tx).ok().map(|tx| tx.gas.as_u64())
+        self.decode_transaction(signed_tx)
+            .ok()
+            .map(|tx| tx.gas.as_u64())
     }
 
     fn extract_nonce_from_transaction(&self, signed_tx: &str) -> Option<u64> {
-        self.decode_transaction(signed_tx).ok().map(|tx| tx.nonce.as_u64())
+        self.decode_transaction(signed_tx)
+            .ok()
+            .map(|tx| tx.nonce.as_u64())
     }
 
     fn extract_to_address_from_transaction(&self, signed_tx: &str) -> Option<String> {
-        self.decode_transaction(signed_tx).ok().and_then(|tx| tx.to.map(|to| format!("0x{:x}", to)))
+        self.decode_transaction(signed_tx)
+            .ok()
+            .and_then(|tx| tx.to.map(|to| format!("0x{:x}", to)))
     }
 
     fn validate_gas_limits(&self, signed_tx: &str, chain_id: u64) -> Result<()> {
         // Set chain-specific default max gas limits
         // Base (ETH): much lower, Core (non-ETH): higher
         let base_eth_chain_ids = [84532u64, 17000u64]; // Base Sepolia, Ethereum Holesky
-        let core_chain_ids = [1114u64];     // Core Testnet
-        let lisk_chain_ids = [4202u64];     // Lisk Sepolia
+        let core_chain_ids = [1114u64]; // Core Testnet
+        let lisk_chain_ids = [4202u64]; // Lisk Sepolia
 
         let default_max_gas_limit: u64 = if base_eth_chain_ids.contains(&chain_id) {
             500_000 // Cheaper, lower limit for Base/ETH chains
@@ -223,23 +245,32 @@ impl TransactionValidator {
         };
 
         // Use per-chain config if set, otherwise use the above default
-        let max_gas_limit = self.config.supported_chains.get(&chain_id)
+        let max_gas_limit = self
+            .config
+            .supported_chains
+            .get(&chain_id)
             .and_then(|chain_cfg| chain_cfg.max_gas_limit)
             .unwrap_or(default_max_gas_limit);
-        let gas_limit = self.extract_gas_limit_from_transaction(signed_tx)
+        let gas_limit = self
+            .extract_gas_limit_from_transaction(signed_tx)
             .ok_or_else(|| anyhow!("Failed to extract gas limit from transaction"))?;
         if gas_limit == 0 {
             return Err(anyhow!("Gas limit cannot be zero"));
         }
         if gas_limit > max_gas_limit {
-            return Err(anyhow!("Gas limit {} exceeds max allowed {}", gas_limit, max_gas_limit));
+            return Err(anyhow!(
+                "Gas limit {} exceeds max allowed {}",
+                gas_limit,
+                max_gas_limit
+            ));
         }
         Ok(())
     }
 
     async fn validate_nonce(&self, signed_tx: &str, _chain_id: u64) -> Result<()> {
         // Parse nonce from transaction
-        let _nonce = self.extract_nonce_from_transaction(signed_tx)
+        let _nonce = self
+            .extract_nonce_from_transaction(signed_tx)
             .ok_or_else(|| anyhow!("Failed to extract nonce from transaction"))?;
         // In a real implementation, compare with on-chain nonce
         // Note: Since nonce is u64, it cannot exceed u64::MAX by definition
@@ -250,18 +281,23 @@ impl TransactionValidator {
     fn validate_contract_interaction(&self, signed_tx: &str, chain_id: u64) -> Result<()> {
         if let Some(chain_cfg) = self.config.supported_chains.get(&chain_id) {
             if !chain_cfg.contract_address.is_empty() {
-                let to_addr = self.extract_to_address_from_transaction(signed_tx)
+                let to_addr = self
+                    .extract_to_address_from_transaction(signed_tx)
                     .ok_or_else(|| anyhow!("Failed to extract 'to' address from transaction"))?;
-                
+
                 // Validate the extracted address using ethereum validation
                 use crate::infrastructure::blockchain::ethereum;
                 if !ethereum::validate_ethereum_address(&to_addr) {
                     return Err(anyhow!("Invalid 'to' address format: {}", to_addr));
                 }
-                
+
                 // Compare lowercase for safety
                 if to_addr.to_lowercase() != chain_cfg.contract_address.to_lowercase() {
-                    return Err(anyhow!("Transaction 'to' address {} does not match expected contract address {}", to_addr, chain_cfg.contract_address));
+                    return Err(anyhow!(
+                        "Transaction 'to' address {} does not match expected contract address {}",
+                        to_addr,
+                        chain_cfg.contract_address
+                    ));
                 }
             }
         }
@@ -280,7 +316,10 @@ impl TransactionValidator {
         // in-memory, per-process limiter — a shared store (e.g. Redis) is still
         // required for correctness across multiple relay instances.
         let key = client_key.to_string();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
         let mut state = self.rate_limit_state.lock().await;
         let (window_start, count) = state.get(&key).cloned().unwrap_or((now, 0));
         if now - window_start > window_ms {
@@ -291,12 +330,18 @@ impl TransactionValidator {
             state.insert(key, (window_start, count + 1));
             Ok(())
         } else {
-            Err(anyhow!("Rate limit exceeded: {count} requests in {window_ms}ms"))
+            Err(anyhow!(
+                "Rate limit exceeded: {count} requests in {window_ms}ms"
+            ))
         }
     }
 
     fn extract_chain_id_from_transaction(&self, signed_tx: &str) -> Option<u64> {
-        self.decode_transaction(signed_tx).ok().and_then(|tx| tx.chain_id).map(|id| id.as_u64()).or(Some(self.config.chain_id))
+        self.decode_transaction(signed_tx)
+            .ok()
+            .and_then(|tx| tx.chain_id)
+            .map(|id| id.as_u64())
+            .or(Some(self.config.chain_id))
     }
 
     /// Single entry point deciding whether a decoded transaction's amount should
@@ -341,7 +386,7 @@ impl TransactionValidator {
     fn validate_native_value(value: U256) -> Result<()> {
         let wei_per_eth = U256::from(10u64).pow(U256::from(18u64));
         let min_wei = wei_per_eth / U256::from(1_000_000u64); // 0.000001 ETH
-        let max_wei = wei_per_eth * U256::from(1_000u64);      // 1000 ETH
+        let max_wei = wei_per_eth * U256::from(1_000u64); // 1000 ETH
 
         if value < min_wei {
             return Err(anyhow!("Native amount too small: {} wei", value));

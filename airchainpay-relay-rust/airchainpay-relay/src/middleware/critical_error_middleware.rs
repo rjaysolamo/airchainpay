@@ -1,27 +1,30 @@
-use actix_web::{
-    Error, HttpResponse,
-    dev::{Service, Transform, ServiceRequest, ServiceResponse},
+use crate::middleware::error_handling::{get_component_from_path, is_critical_endpoint};
+use crate::utils::error_handler::{
+    CriticalPath, EnhancedErrorHandler, ErrorRecord, ErrorSeverity, ErrorType,
 };
-use std::sync::Arc;
-use futures_util::future::{LocalBoxFuture, Ready};
-use actix_web::body::BoxBody;
-use std::marker::PhantomData;
-use crate::middleware::error_handling::{is_critical_endpoint, get_component_from_path};
-use crate::utils::error_handler::{EnhancedErrorHandler, ErrorRecord, ErrorType, ErrorSeverity, CriticalPath};
-use chrono::Utc;
-use serde_json::json;
 use actix_service::forward_ready;
+use actix_web::body::BoxBody;
+use actix_web::{
+    dev::{Service, ServiceRequest, ServiceResponse, Transform},
+    Error, HttpResponse,
+};
+use chrono::Utc;
+use futures_util::future::{LocalBoxFuture, Ready};
+use serde_json::json;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 pub struct CriticalErrorMiddleware {
     critical_error_handler: Arc<EnhancedErrorHandler>,
 }
 
-impl CriticalErrorMiddleware {
-}
+impl CriticalErrorMiddleware {}
 
 impl<S> Transform<S, ServiceRequest> for CriticalErrorMiddleware
 where
-    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + Clone + 'static,
+    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error>
+        + Clone
+        + 'static,
     S::Future: 'static,
 {
     type Response = ServiceResponse<BoxBody>;
@@ -47,7 +50,9 @@ pub struct CriticalErrorMiddlewareService<S> {
 
 impl<S> Service<ServiceRequest> for CriticalErrorMiddlewareService<S>
 where
-    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error> + Clone + 'static,
+    S: Service<ServiceRequest, Response = ServiceResponse<BoxBody>, Error = Error>
+        + Clone
+        + 'static,
     S::Future: 'static,
 {
     type Response = ServiceResponse<BoxBody>;
@@ -57,7 +62,8 @@ where
     forward_ready!(service);
 
     fn call(&self, req: ServiceRequest) -> Self::Future {
-        let critical_error_handler: std::sync::Arc<EnhancedErrorHandler> = Arc::clone(&self.critical_error_handler);
+        let critical_error_handler: std::sync::Arc<EnhancedErrorHandler> =
+            Arc::clone(&self.critical_error_handler);
         let service = self.service.clone();
         let path = req.path().to_string();
         let method = req.method().to_string();
@@ -79,24 +85,26 @@ where
                 };
 
                 // Check circuit breaker
-                if critical_error_handler.is_circuit_breaker_open(&critical_path).await {
+                if critical_error_handler
+                    .is_circuit_breaker_open(&critical_path)
+                    .await
+                {
                     println!("Critical circuit breaker open for component: {component}");
-                    return Ok(req.into_response(
-                        HttpResponse::ServiceUnavailable()
-                            .json(json!({
-                                "error": "Critical service temporarily unavailable",
-                                "message": "Critical circuit breaker is open",
-                                "component": component,
-                                "timestamp": Utc::now().to_rfc3339(),
-                                "retry_after": 300,
-                            }))
-                    ).map_into_boxed_body());
+                    return Ok(req
+                        .into_response(HttpResponse::ServiceUnavailable().json(json!({
+                            "error": "Critical service temporarily unavailable",
+                            "message": "Critical circuit breaker is open",
+                            "component": component,
+                            "timestamp": Utc::now().to_rfc3339(),
+                            "retry_after": 300,
+                        })))
+                        .map_into_boxed_body());
                 }
             }
 
             // Extract request information before calling service
             let request_info = req.request().clone();
-            
+
             // Execute the service normally
             match service.call(req).await {
                 Ok(response) => {
@@ -106,7 +114,7 @@ where
                 Err(error) => {
                     let error_msg = error.to_string();
                     println!("Critical error in {method} {path}: {error_msg}");
-                    
+
                     // Record critical error
                     let error_record = ErrorRecord {
                         id: uuid::Uuid::new_v4().to_string(),
@@ -138,26 +146,25 @@ where
                     // Return appropriate error response based on critical error severity
                     let error_response = match ErrorSeverity::Critical {
                         ErrorSeverity::Critical => {
-                            HttpResponse::InternalServerError()
-                                .json(json!({
-                                    "error": "Critical system error",
-                                    "message": "A critical system error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
+                            HttpResponse::InternalServerError().json(json!({
+                                "error": "Critical system error",
+                                "message": "A critical system error occurred",
+                                "timestamp": Utc::now().to_rfc3339(),
+                                "request_id": uuid::Uuid::new_v4().to_string(),
+                            }))
                         }
-                        _ => {
-                            HttpResponse::InternalServerError()
-                                .json(json!({
-                                    "error": "System error",
-                                    "message": "A system error occurred",
-                                    "timestamp": Utc::now().to_rfc3339(),
-                                    "request_id": uuid::Uuid::new_v4().to_string(),
-                                }))
-                        }
+                        _ => HttpResponse::InternalServerError().json(json!({
+                            "error": "System error",
+                            "message": "A system error occurred",
+                            "timestamp": Utc::now().to_rfc3339(),
+                            "request_id": uuid::Uuid::new_v4().to_string(),
+                        })),
                     };
 
-                    Ok(ServiceResponse::new(request_info, error_response.map_into_boxed_body()))
+                    Ok(ServiceResponse::new(
+                        request_info,
+                        error_response.map_into_boxed_body(),
+                    ))
                 }
             }
         })
@@ -202,7 +209,3 @@ fn determine_critical_path(path: &str, method: &str) -> CriticalPath {
         CriticalPath::TransactionProcessing // Default for unknown paths
     }
 }
-
-
-
- 

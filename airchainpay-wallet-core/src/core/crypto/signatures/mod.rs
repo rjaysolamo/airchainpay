@@ -13,7 +13,6 @@ pub use transaction_signature::*;
 mod tests {
     use super::*;
 
-
     #[test]
     fn test_signature_manager_new() {
         let _manager = SignatureManager::new();
@@ -25,8 +24,10 @@ mod tests {
         let manager = SignatureManager::new();
         let payment_data = b"payment_data";
         let private_key = [1u8; 32];
-        
-        let signature = manager.sign_ble_payment_with_bytes(payment_data, &private_key).unwrap();
+
+        let signature = manager
+            .sign_ble_payment_with_bytes(payment_data, &private_key)
+            .unwrap();
         assert!(!signature.is_empty());
     }
 
@@ -35,8 +36,10 @@ mod tests {
         let manager = SignatureManager::new();
         let payment_data = b"qr_payment_data";
         let private_key = [1u8; 32];
-        
-        let signature = manager.sign_qr_payment_with_bytes(payment_data, &private_key).unwrap();
+
+        let signature = manager
+            .sign_qr_payment_with_bytes(payment_data, &private_key)
+            .unwrap();
         assert!(!signature.is_empty());
     }
 
@@ -45,8 +48,10 @@ mod tests {
         let manager = SignatureManager::new();
         let payment_data = b"";
         let private_key = [1u8; 32];
-        
-        let signature = manager.sign_ble_payment_with_bytes(payment_data, &private_key).unwrap();
+
+        let signature = manager
+            .sign_ble_payment_with_bytes(payment_data, &private_key)
+            .unwrap();
         assert!(!signature.is_empty());
     }
 
@@ -55,8 +60,10 @@ mod tests {
         let manager = SignatureManager::new();
         let payment_data = b"x".repeat(1000);
         let private_key = [1u8; 32];
-        
-        let signature = manager.sign_ble_payment_with_bytes(&payment_data, &private_key).unwrap();
+
+        let signature = manager
+            .sign_ble_payment_with_bytes(&payment_data, &private_key)
+            .unwrap();
         assert!(!signature.is_empty());
     }
-} 
+}

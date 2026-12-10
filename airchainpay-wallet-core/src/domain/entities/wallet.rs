@@ -1,11 +1,11 @@
 //! Wallet entity and related value objects
-//! 
+//!
 //! This module contains the Wallet entity and related value objects
 //! that represent the core business concept of a cryptocurrency wallet.
 
-use serde::{Deserialize, Serialize};
-use crate::shared::types::{Address, Amount, Network, Balance as BalanceType};
 use crate::shared::error::WalletError;
+use crate::shared::types::{Address, Amount, Balance as BalanceType, Network};
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
 /// Core wallet entity - simplified to match TypeScript implementation
@@ -20,14 +20,23 @@ pub struct Wallet {
 }
 
 impl Wallet {
-    pub fn new(name: String, address: String, _public_key: String, network: Network) -> Result<Self, crate::shared::error::WalletError> {
+    pub fn new(
+        name: String,
+        address: String,
+        _public_key: String,
+        network: Network,
+    ) -> Result<Self, crate::shared::error::WalletError> {
         if name.is_empty() {
-            return Err(crate::shared::error::WalletError::validation("Wallet name cannot be empty"));
+            return Err(crate::shared::error::WalletError::validation(
+                "Wallet name cannot be empty",
+            ));
         }
         if address.is_empty() {
-            return Err(crate::shared::error::WalletError::validation("Wallet address cannot be empty"));
+            return Err(crate::shared::error::WalletError::validation(
+                "Wallet address cannot be empty",
+            ));
         }
-        
+
         Ok(Self {
             id: format!("wallet_{}", uuid::Uuid::new_v4()),
             name,
@@ -40,7 +49,9 @@ impl Wallet {
 
     pub fn validate(&self) -> Result<(), crate::shared::error::WalletError> {
         if self.address.is_empty() {
-            return Err(crate::shared::error::WalletError::config("Invalid wallet address"));
+            return Err(crate::shared::error::WalletError::config(
+                "Invalid wallet address",
+            ));
         }
 
         Ok(())
@@ -106,9 +117,9 @@ impl SecureWallet {
     pub fn new(id: String, name: String, address: Address, network: Network) -> Self {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
             .as_secs();
-        
+
         Self {
             id,
             name,
@@ -118,12 +129,12 @@ impl SecureWallet {
             updated_at: now,
         }
     }
-    
+
     /// Update the wallet
     pub fn update(&mut self) {
         self.updated_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
             .as_secs();
     }
 
@@ -173,23 +184,28 @@ impl SecureSeedPhrase {
     pub fn as_str(&self) -> &str {
         &self.phrase
     }
-    
+
     /// Create from words
     pub fn from_words(words: Vec<String>) -> Result<Self, WalletError> {
         let phrase = words.join(" ");
-        
+
         // Validate seed phrase
         let word_count = words.len();
         if ![12, 15, 18, 21, 24].contains(&word_count) {
-            return Err(WalletError::validation("Seed phrase must be 12, 15, 18, 21, or 24 words"));
+            return Err(WalletError::validation(
+                "Seed phrase must be 12, 15, 18, 21, or 24 words",
+            ));
         }
-        
+
         Ok(Self { phrase })
     }
-    
+
     /// Get words
     pub fn words(&self) -> Vec<String> {
-        self.phrase.split_whitespace().map(|s| s.to_string()).collect()
+        self.phrase
+            .split_whitespace()
+            .map(|s| s.to_string())
+            .collect()
     }
 }
 
@@ -225,7 +241,7 @@ impl WalletBalance {
                 .as_secs(),
         }
     }
-    
+
     /// Update the balance
     pub fn update(&mut self, amount: Amount) {
         self.amount = amount;
@@ -256,7 +272,7 @@ impl WalletBackupInfo {
             checksum,
             created_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
                 .as_secs(),
         }
     }
@@ -267,7 +283,6 @@ mod tests {
     use super::*;
     use crate::shared::types::Network;
 
-
     #[test]
     fn test_wallet_creation() {
         let wallet = Wallet::new(
@@ -275,7 +290,8 @@ mod tests {
             "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6".to_string(),
             "04...".to_string(),
             Network::CoreTestnet,
-        ).expect("Failed to create test wallet");
+        )
+        .expect("Failed to create test wallet");
 
         assert_eq!(wallet.name, "Test Wallet");
         assert_eq!(wallet.network, Network::CoreTestnet);
@@ -288,7 +304,8 @@ mod tests {
             "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6".to_string(),
             "04...".to_string(),
             Network::CoreTestnet,
-        ).expect("Failed to create test wallet");
+        )
+        .expect("Failed to create test wallet");
 
         let wallet_info = wallet.to_wallet_info();
         assert_eq!(wallet_info.name, "Test Wallet");
@@ -303,7 +320,7 @@ mod tests {
             "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6".to_string(),
             Network::CoreTestnet,
         );
-        
+
         assert_eq!(wallet.id, "test_wallet");
         assert_eq!(wallet.name, "Test Wallet");
         assert_eq!(wallet.address, "0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6");
@@ -313,14 +330,22 @@ mod tests {
     #[test]
     fn test_secure_seed_phrase_creation() {
         let words = vec![
-            "abandon".to_string(), "ability".to_string(), "able".to_string(),
-            "about".to_string(), "above".to_string(), "absent".to_string(),
-            "absorb".to_string(), "abstract".to_string(), "absurd".to_string(),
-            "abuse".to_string(), "access".to_string(), "accident".to_string(),
+            "abandon".to_string(),
+            "ability".to_string(),
+            "able".to_string(),
+            "about".to_string(),
+            "above".to_string(),
+            "absent".to_string(),
+            "absorb".to_string(),
+            "abstract".to_string(),
+            "absurd".to_string(),
+            "abuse".to_string(),
+            "access".to_string(),
+            "accident".to_string(),
         ];
-        
-        let seed_phrase = SecureSeedPhrase::from_words(words)
-            .expect("Failed to create seed phrase from words");
+
+        let seed_phrase =
+            SecureSeedPhrase::from_words(words).expect("Failed to create seed phrase from words");
         assert_eq!(seed_phrase.words().len(), 12);
     }
 
@@ -332,7 +357,7 @@ mod tests {
             "1000000000000000000".to_string(),
             "TCORE2".to_string(),
         );
-        
+
         assert_eq!(balance.wallet_id, "test_wallet");
         assert_eq!(balance.network, Network::CoreTestnet);
         assert_eq!(balance.amount, "1000000000000000000");
@@ -346,9 +371,9 @@ mod tests {
             vec![1, 2, 3, 4, 5],
             "test_checksum".to_string(),
         );
-        
+
         assert_eq!(backup.wallet_id, "test_wallet");
         assert_eq!(backup.version, "1.0.0");
         assert_eq!(backup.checksum, "test_checksum");
     }
-} 
+}

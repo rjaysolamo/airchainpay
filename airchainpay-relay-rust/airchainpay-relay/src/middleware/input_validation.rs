@@ -1,15 +1,15 @@
 #![allow(dead_code, unused_variables)]
+use actix_web::body::BoxBody;
 use actix_web::{
     dev::{Service, ServiceRequest, ServiceResponse, Transform},
     Error, HttpResponse,
 };
 use futures::future::{ready, Ready};
-use std::pin::Pin;
-use std::future::Future;
-use std::sync::Arc;
-use regex::Regex;
 use lazy_static::lazy_static;
-use actix_web::body::BoxBody;
+use regex::Regex;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 lazy_static! {
     static ref SQL_INJECTION_PATTERNS: Vec<Regex> = vec![
@@ -23,7 +23,6 @@ lazy_static! {
         Regex::new(r"(?i)EXEC.*\(").unwrap(),
         Regex::new(r"(?i)EXECUTE.*\(").unwrap(),
     ];
-
     static ref XSS_PATTERNS: Vec<Regex> = vec![
         Regex::new(r"(?i)<script").unwrap(),
         Regex::new(r"(?i)javascript:").unwrap(),
@@ -35,7 +34,6 @@ lazy_static! {
         Regex::new(r"(?i)eval\s*\(").unwrap(),
         Regex::new(r"(?i)alert\s*\(").unwrap(),
     ];
-
     static ref COMMAND_INJECTION_PATTERNS: Vec<Regex> = vec![
         Regex::new(r"[;&|`$()]").unwrap(),
         Regex::new(r"&&").unwrap(),
@@ -43,7 +41,6 @@ lazy_static! {
         Regex::new(r">\s*\w+").unwrap(),
         Regex::new(r"<\s*\w+").unwrap(),
     ];
-
     static ref PATH_TRAVERSAL_PATTERNS: Vec<Regex> = vec![
         Regex::new(r"\.\.").unwrap(),
         Regex::new(r"\.\.").unwrap(),
@@ -67,7 +64,10 @@ impl Default for ValidationConfig {
     fn default() -> Self {
         Self {
             max_input_length: 10000,
-            allowed_content_types: vec!["application/json".to_string(), "application/x-www-form-urlencoded".to_string()],
+            allowed_content_types: vec![
+                "application/json".to_string(),
+                "application/x-www-form-urlencoded".to_string(),
+            ],
             blocked_patterns: vec!["<script>".to_string(), "javascript:".to_string()],
             enable_sql_injection_check: true,
             enable_xss_check: true,
@@ -129,7 +129,10 @@ where
     type Error = Error;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>>>>;
 
-    fn poll_ready(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        &self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.service.poll_ready(cx)
     }
 
@@ -141,14 +144,18 @@ where
             // Validate content type
             if let Some(content_type) = req.headers().get("content-type") {
                 let content_type_str = content_type.to_str().unwrap_or("");
-                if !config.allowed_content_types.iter().any(|ct| content_type_str.contains(ct)) {
+                if !config
+                    .allowed_content_types
+                    .iter()
+                    .any(|ct| content_type_str.contains(ct))
+                {
                     return Ok(req.into_response(
                         HttpResponse::BadRequest()
                             .json(serde_json::json!({
                                 "error": "Invalid content type",
                                 "message": "Content type not allowed"
                             }))
-                            .map_into_boxed_body()
+                            .map_into_boxed_body(),
                     ));
                 }
             }
@@ -181,7 +188,7 @@ where
                                 "error": "Invalid input",
                                 "message": e
                             }))
-                            .map_into_boxed_body()
+                            .map_into_boxed_body(),
                     ));
                 }
             }
@@ -195,7 +202,7 @@ where
                                 "error": "Invalid path",
                                 "message": e
                             }))
-                            .map_into_boxed_body()
+                            .map_into_boxed_body(),
                     ));
                 }
             }
@@ -292,4 +299,4 @@ fn validate_json_value(value: &serde_json::Value, config: &ValidationConfig) -> 
         }
         _ => Ok(()),
     }
-} 
+}

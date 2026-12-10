@@ -1,27 +1,27 @@
 //! Cryptographic functionality for the wallet core
-//! 
+//!
 //! This module provides encryption, hashing, key management, and digital signatures.
-//! 
+//!
 //! SECURITY: This module implements hardened cryptographic operations with:
 //! - Memory zeroization for all sensitive data
 //! - Secure key management and storage
 //! - Cryptographic parameter validation
 //! - Security auditing capabilities
 
-pub mod keys;
-pub mod signatures;
 pub mod encryption;
 pub mod hashing;
+pub mod keys;
 pub mod password;
 pub mod security_audit;
+pub mod signatures;
 
 // Re-export all public items from submodules
-pub use keys::*;
-pub use signatures::*;
 pub use encryption::*;
 pub use hashing::*;
+pub use keys::*;
 pub use password::*;
 pub use security_audit::*;
+pub use signatures::*;
 
 #[cfg(test)]
 mod tests {
@@ -30,7 +30,7 @@ mod tests {
     #[test]
     fn test_crypto_module_imports() {
         // Test that all crypto modules can be imported
-        
+
         assert!(true); // If we get here, imports work
     }
 
@@ -63,4 +63,4 @@ mod tests {
         let audit_result = SecurityAuditor::audit_wallet_core();
         assert!(audit_result.passed);
     }
-} 
+}

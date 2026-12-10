@@ -1,11 +1,11 @@
+use crate::utils::database::DatabaseHealth;
+use anyhow::Result;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
-use anyhow::Result;
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
-use crate::utils::database::DatabaseHealth;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Transaction {
@@ -45,7 +45,7 @@ impl Storage {
     pub fn new() -> Result<Self> {
         let data_dir = "data".to_string();
         fs::create_dir_all(&data_dir)?;
-        
+
         let storage = Storage {
             data_dir,
             transactions: Mutex::new(Vec::new()),
@@ -57,11 +57,11 @@ impl Storage {
                 last_updated: Utc::now(),
             }),
         };
-        
+
         storage.load_data()?;
         Ok(storage)
     }
-    
+
     fn load_data(&self) -> Result<()> {
         // Load transactions
         let tx_file = format!("{}/transactions.json", self.data_dir);
@@ -70,7 +70,7 @@ impl Storage {
             let transactions: Vec<Transaction> = serde_json::from_str(&data)?;
             *self.transactions.lock().unwrap() = transactions;
         }
-        
+
         // Load metrics
         let metrics_file = format!("{}/metrics.json", self.data_dir);
         if Path::new(&metrics_file).exists() {
@@ -78,47 +78,52 @@ impl Storage {
             let metrics: Metrics = serde_json::from_str(&data)?;
             *self.metrics.lock().unwrap() = metrics;
         }
-        
+
         Ok(())
     }
-    
+
     pub fn save_data(&self) -> Result<()> {
         // Save transactions
         let tx_file = format!("{}/transactions.json", self.data_dir);
         let transactions = self.transactions.lock().unwrap();
         let data = serde_json::to_string_pretty(&*transactions)?;
         fs::write(&tx_file, data)?;
-        
+
         // Save metrics
         let metrics_file = format!("{}/metrics.json", self.data_dir);
         let mut metrics = self.metrics.lock().unwrap();
         metrics.last_updated = Utc::now();
         let data = serde_json::to_string_pretty(&*metrics)?;
         fs::write(&metrics_file, data)?;
-        
+
         Ok(())
     }
-    
+
     pub fn save_transaction(&self, transaction: Transaction) -> Result<()> {
         let mut transactions = self.transactions.lock().unwrap();
         transactions.push(transaction);
-        
+
         // Keep only last 1000 transactions
         if transactions.len() > 1000 {
             let len = transactions.len();
             transactions.drain(0..len - 1000);
         }
-        
+
         self.save_data()?;
         Ok(())
     }
-    
+
     pub fn get_transactions(&self, limit: usize) -> Vec<Transaction> {
         let transactions = self.transactions.lock().unwrap();
         transactions.iter().rev().take(limit).cloned().collect()
     }
-    
-    pub fn update_transaction_status(&self, id: &str, status: &str, tx_hash: Option<String>) -> Result<()> {
+
+    pub fn update_transaction_status(
+        &self,
+        id: &str,
+        status: &str,
+        tx_hash: Option<String>,
+    ) -> Result<()> {
         let mut transactions = self.transactions.lock().unwrap();
         if let Some(tx) = transactions.iter_mut().find(|t| t.id == id) {
             tx.status = status.to_string();
@@ -129,8 +134,14 @@ impl Storage {
             Err(anyhow::anyhow!("Transaction not found: {}", id))
         }
     }
-    
-    pub fn update_transaction_status_with_error(&self, id: &str, status: &str, tx_hash: Option<String>, error_details: Option<String>) -> Result<()> {
+
+    pub fn update_transaction_status_with_error(
+        &self,
+        id: &str,
+        status: &str,
+        tx_hash: Option<String>,
+        error_details: Option<String>,
+    ) -> Result<()> {
         let mut transactions = self.transactions.lock().unwrap();
         if let Some(tx) = transactions.iter_mut().find(|t| t.id == id) {
             tx.status = status.to_string();
@@ -143,7 +154,6 @@ impl Storage {
         }
     }
 
-    
     pub fn update_metrics(&self, field: &str, value: u64) -> Result<()> {
         let mut metrics = self.metrics.lock().unwrap();
         match field {
@@ -156,20 +166,21 @@ impl Storage {
         self.save_data()?;
         Ok(())
     }
-    
+
     pub fn get_metrics(&self) -> Metrics {
         self.metrics.lock().unwrap().clone()
     }
-    
+
     // Add missing methods for API compatibility
     pub async fn check_health(&self) -> DatabaseHealth {
         // Basic health check - verify data directory exists and is writable
         let test_file = format!("{}/health_check.tmp", self.data_dir);
-        let is_healthy = fs::write(&test_file, "health_check").is_ok() && fs::remove_file(&test_file).is_ok();
-        
+        let is_healthy =
+            fs::write(&test_file, "health_check").is_ok() && fs::remove_file(&test_file).is_ok();
+
         let _metrics = self.get_metrics();
         let transactions = self.transactions.lock().unwrap();
-        
+
         DatabaseHealth {
             is_healthy,
             connection_count: 0,

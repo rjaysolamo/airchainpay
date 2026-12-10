@@ -1,18 +1,18 @@
 //! Security audit and validation module
-//! 
+//!
 //! This module provides security auditing capabilities and validation functions
 //! for the wallet core cryptographic operations.
-//! 
+//!
 //! SECURITY: This module implements comprehensive security validation:
 //! - Memory zeroization verification
 //! - Cryptographic parameter validation
 //! - Secure enclave integration checks
 //! - Key exposure prevention validation
 
-use crate::shared::error::WalletError;
 use crate::shared::constants::*;
-use zeroize::Zeroizing;
+use crate::shared::error::WalletError;
 use rand_core::RngCore;
+use zeroize::Zeroizing;
 
 /// Security audit results
 #[derive(Debug, Clone)]
@@ -90,11 +90,15 @@ impl SecurityAuditor {
 
         // Check password requirements
         if PASSWORD_MIN_LENGTH < 8 {
-            result.add_warning("Password minimum length should be at least 8 characters".to_string());
+            result
+                .add_warning("Password minimum length should be at least 8 characters".to_string());
         }
 
-        if !PASSWORD_REQUIRE_UPPERCASE || !PASSWORD_REQUIRE_LOWERCASE || 
-           !PASSWORD_REQUIRE_NUMBERS || !PASSWORD_REQUIRE_SPECIAL {
+        if !PASSWORD_REQUIRE_UPPERCASE
+            || !PASSWORD_REQUIRE_LOWERCASE
+            || !PASSWORD_REQUIRE_NUMBERS
+            || !PASSWORD_REQUIRE_SPECIAL
+        {
             result.add_warning("Password requirements should be more strict".to_string());
         }
 
@@ -112,13 +116,17 @@ impl SecurityAuditor {
     fn audit_memory_management(result: &mut SecurityAuditResult) {
         // Check if zeroize is properly used
         result.add_recommendation("Ensure all sensitive data uses Zeroizing wrapper".to_string());
-        result.add_recommendation("Verify memory zeroization in all cryptographic operations".to_string());
+        result.add_recommendation(
+            "Verify memory zeroization in all cryptographic operations".to_string(),
+        );
     }
 
     /// Audit key management
     fn audit_key_management(result: &mut SecurityAuditResult) {
         // Check key generation
-        result.add_recommendation("Use cryptographically secure random number generation for keys".to_string());
+        result.add_recommendation(
+            "Use cryptographically secure random number generation for keys".to_string(),
+        );
         result.add_recommendation("Validate all generated keys before use".to_string());
 
         // Check key storage
@@ -134,7 +142,9 @@ impl SecurityAuditor {
         result.add_recommendation("Limit input lengths".to_string());
 
         // Check error handling
-        result.add_recommendation("Ensure error messages don't leak sensitive information".to_string());
+        result.add_recommendation(
+            "Ensure error messages don't leak sensitive information".to_string(),
+        );
         result.add_recommendation("Use secure result types".to_string());
     }
 
@@ -165,7 +175,9 @@ impl SecurityAuditor {
         }
 
         if PASSWORD_MIN_LENGTH < 8 {
-            return Err(WalletError::crypto("Password minimum length too short".to_string()));
+            return Err(WalletError::crypto(
+                "Password minimum length too short".to_string(),
+            ));
         }
 
         Ok(())
@@ -175,13 +187,13 @@ impl SecurityAuditor {
     pub fn validate_memory_safety() -> Result<(), WalletError> {
         // Demonstrate secure memory handling with Zeroizing
         let sensitive_data = Zeroizing::new([0u8; 32]);
-        
+
         // Simulate cryptographic operation
         let _result = sensitive_data.iter().sum::<u8>();
-        
+
         // Memory is automatically zeroized when sensitive_data goes out of scope
         // This prevents memory dumps from containing sensitive information
-        
+
         Ok(())
     }
 
@@ -201,8 +213,12 @@ impl SecurityAuditor {
         }
 
         // Validate secp256k1 key
-        let _secret_key = secp256k1::SecretKey::from_byte_array(key_bytes.try_into().map_err(|_| WalletError::crypto("Invalid key format".to_string()))?)
-            .map_err(|_| WalletError::crypto("Invalid private key".to_string()))?;
+        let _secret_key = secp256k1::SecretKey::from_byte_array(
+            key_bytes
+                .try_into()
+                .map_err(|_| WalletError::crypto("Invalid key format".to_string()))?,
+        )
+        .map_err(|_| WalletError::crypto("Invalid private key".to_string()))?;
 
         Ok(())
     }
@@ -211,13 +227,13 @@ impl SecurityAuditor {
     pub fn generate_secure_test_key() -> Result<Zeroizing<[u8; 32]>, WalletError> {
         let mut key = Zeroizing::new([0u8; 32]);
         let mut rng = rand_core::OsRng;
-        
+
         // Use cryptographically secure random number generation
         rng.fill_bytes(&mut *key);
-        
+
         // Validate the generated key
         Self::validate_key_security(&*key)?;
-        
+
         Ok(key)
     }
 
@@ -232,19 +248,27 @@ impl SecurityAuditor {
         }
 
         if PASSWORD_REQUIRE_UPPERCASE && !password.chars().any(|c| c.is_uppercase()) {
-            return Err(WalletError::validation("Password must contain uppercase letter".to_string()));
+            return Err(WalletError::validation(
+                "Password must contain uppercase letter".to_string(),
+            ));
         }
 
         if PASSWORD_REQUIRE_LOWERCASE && !password.chars().any(|c| c.is_lowercase()) {
-            return Err(WalletError::validation("Password must contain lowercase letter".to_string()));
+            return Err(WalletError::validation(
+                "Password must contain lowercase letter".to_string(),
+            ));
         }
 
         if PASSWORD_REQUIRE_NUMBERS && !password.chars().any(|c| c.is_numeric()) {
-            return Err(WalletError::validation("Password must contain number".to_string()));
+            return Err(WalletError::validation(
+                "Password must contain number".to_string(),
+            ));
         }
 
         if PASSWORD_REQUIRE_SPECIAL && !password.chars().any(|c| !c.is_alphanumeric()) {
-            return Err(WalletError::validation("Password must contain special character".to_string()));
+            return Err(WalletError::validation(
+                "Password must contain special character".to_string(),
+            ));
         }
 
         Ok(())
@@ -261,9 +285,13 @@ impl SecurityAuditor {
         }
 
         // Check for potentially dangerous characters
-        let dangerous_chars = ['<', '>', '"', '\'', '&', '|', ';', '`', '$', '(', ')', '{', '}'];
+        let dangerous_chars = [
+            '<', '>', '"', '\'', '&', '|', ';', '`', '$', '(', ')', '{', '}',
+        ];
         if input.chars().any(|c| dangerous_chars.contains(&c)) {
-            return Err(WalletError::validation("Input contains dangerous characters".to_string()));
+            return Err(WalletError::validation(
+                "Input contains dangerous characters".to_string(),
+            ));
         }
 
         Ok(())
@@ -272,10 +300,10 @@ impl SecurityAuditor {
     /// Generate security report
     pub fn generate_security_report() -> String {
         let audit_result = Self::audit_wallet_core();
-        
+
         let mut report = String::new();
         report.push_str("=== AirChainPay Wallet Core Security Report ===\n\n");
-        
+
         if audit_result.passed {
             report.push_str("✅ Security audit PASSED\n\n");
         } else {
@@ -343,7 +371,7 @@ mod tests {
     fn test_secure_key_generation() {
         let key = SecurityAuditor::generate_secure_test_key().unwrap();
         assert_eq!(key.len(), 32);
-        
+
         // Verify the key is properly zeroized when dropped
         // This test demonstrates the security benefit of Zeroizing
     }
@@ -352,10 +380,10 @@ mod tests {
     fn test_password_validation() {
         // Valid password
         assert!(SecurityAuditor::validate_password_strength("SecurePass123!").is_ok());
-        
+
         // Invalid password - too short
         assert!(SecurityAuditor::validate_password_strength("short").is_err());
-        
+
         // Invalid password - no uppercase
         assert!(SecurityAuditor::validate_password_strength("securepass123!").is_err());
     }
@@ -364,13 +392,13 @@ mod tests {
     fn test_input_sanitization() {
         // Valid input
         assert!(SecurityAuditor::validate_input_sanitization("valid_input", 100).is_ok());
-        
+
         // Invalid input - too long
         assert!(SecurityAuditor::validate_input_sanitization(&"a".repeat(101), 100).is_err());
-        
+
         // Invalid input - empty
         assert!(SecurityAuditor::validate_input_sanitization("", 100).is_err());
-        
+
         // Invalid input - dangerous characters
         assert!(SecurityAuditor::validate_input_sanitization("input<script>", 100).is_err());
     }
@@ -381,10 +409,10 @@ mod tests {
         let mut valid_key = [0u8; 32];
         rand_core::OsRng.fill_bytes(&mut valid_key);
         assert!(SecurityAuditor::validate_key_security(&valid_key).is_ok());
-        
+
         // Invalid key - wrong length
         assert!(SecurityAuditor::validate_key_security(&[0u8; 16]).is_err());
-        
+
         // Invalid key - all zeros
         assert!(SecurityAuditor::validate_key_security(&[0u8; 32]).is_err());
     }
@@ -395,4 +423,4 @@ mod tests {
         assert!(report.contains("Security Report"));
         assert!(report.contains("Security audit"));
     }
-} 
+}

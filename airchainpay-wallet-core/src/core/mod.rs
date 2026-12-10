@@ -1,29 +1,28 @@
 //! Core wallet functionality
-//! 
+//!
 //! This module contains the core wallet functionality including
 //! wallet management, cryptography, storage, transactions, and BLE.
 
-pub mod wallet;
+pub mod ble;
 pub mod crypto;
+pub mod nonce;
 pub mod storage;
 pub mod transactions;
-pub mod nonce;
-pub mod ble;
-
+pub mod wallet;
 
 /// Initialize core modules
 pub async fn init() -> Result<(), crate::shared::error::WalletError> {
     log::info!("Initializing core modules");
-    
+
     // Initialize storage module
     storage::init().await?;
-    
+
     // Initialize transactions module
     transactions::init().await?;
-    
+
     // Initialize BLE module
     ble::init().await?;
-    
+
     log::info!("Core modules initialized successfully");
     Ok(())
 }
@@ -31,16 +30,16 @@ pub async fn init() -> Result<(), crate::shared::error::WalletError> {
 /// Cleanup core modules
 pub async fn cleanup() -> Result<(), crate::shared::error::WalletError> {
     log::info!("Cleaning up core modules");
-    
+
     // Cleanup storage module
     storage::cleanup().await?;
-    
+
     // Cleanup transactions module
     transactions::cleanup().await?;
-    
+
     // Cleanup BLE module
     ble::cleanup().await?;
-    
+
     log::info!("Core modules cleaned up successfully");
     Ok(())
 }
@@ -60,4 +59,4 @@ mod tests {
         let result = cleanup().await;
         assert!(result.is_ok());
     }
-} 
+}
