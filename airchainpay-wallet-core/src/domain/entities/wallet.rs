@@ -97,7 +97,7 @@ impl From<SecureWallet> for Wallet {
             address: secure_wallet.address.to_string(),
             balance: "0".to_string(), // Default balance
             created_at: chrono::DateTime::from_timestamp(secure_wallet.created_at as i64, 0)
-                .unwrap_or_else(|| chrono::Utc::now()),
+                .unwrap_or_else(chrono::Utc::now),
         }
     }
 }
