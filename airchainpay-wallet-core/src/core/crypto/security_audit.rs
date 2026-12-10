@@ -48,6 +48,10 @@ impl SecurityAuditResult {
     }
 }
 
+impl Default for SecurityAuditResult {
+    fn default() -> Self { Self::new() }
+}
+
 /// Security auditor for wallet core operations
 pub struct SecurityAuditor;
 
@@ -240,11 +244,11 @@ impl SecurityAuditor {
 
     /// Validate password strength
     pub fn validate_password_strength(password: &str) -> Result<()> {
-        if password.len() < PASSWORD_MIN_LENGTH as usize {
+        if password.len() < PASSWORD_MIN_LENGTH {
             return Err(WalletError::validation("Password too short".to_string()));
         }
 
-        if password.len() > PASSWORD_MAX_LENGTH as usize {
+        if password.len() > PASSWORD_MAX_LENGTH {
             return Err(WalletError::validation("Password too long".to_string()));
         }
 
@@ -316,7 +320,7 @@ impl SecurityAuditor {
             for error in &audit_result.errors {
                 report.push_str(&format!("  ❌ {}\n", error));
             }
-            report.push_str("\n");
+            report.push('\n');
         }
 
         if !audit_result.warnings.is_empty() {
