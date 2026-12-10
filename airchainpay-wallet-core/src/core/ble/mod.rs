@@ -3,6 +3,7 @@
 //! This module contains BLE communication for payment processing.
 
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use crate::shared::types::BLEDeviceInfo;
 use crate::shared::types::BLEPaymentData;
 use aes_gcm::aead::generic_array::GenericArray;
@@ -20,49 +21,49 @@ impl BLESecurityManager {
         Self {}
     }
 
-    pub async fn init(&self) -> Result<(), WalletError> {
+    pub async fn init(&self) -> Result<()> {
         log::info!("Initializing BLE security manager");
         Ok(())
     }
 
     /// Start BLE advertising (peripheral role)
-    pub async fn start_advertising(&self) -> Result<(), WalletError> {
+    pub async fn start_advertising(&self) -> Result<()> {
         log::info!("Starting BLE advertising");
         // Bluest does not support peripheral/advertising yet
         Err(WalletError::ble("BLE advertising (peripheral role) not supported on this platform. AirChainPay is a mobile app, not a BLE device/peripheral."))
     }
 
-    pub async fn stop_advertising(&self) -> Result<(), WalletError> {
+    pub async fn stop_advertising(&self) -> Result<()> {
         log::info!("Stopping BLE advertising");
         Ok(())
     }
 
     /// Start BLE scanning (central role)
-    pub async fn start_scanning(&self) -> Result<(), WalletError> {
+    pub async fn start_scanning(&self) -> Result<()> {
         log::info!("Starting BLE scanning");
         Ok(())
     }
 
-    pub async fn stop_scanning(&self) -> Result<(), WalletError> {
+    pub async fn stop_scanning(&self) -> Result<()> {
         log::info!("Stopping BLE scanning");
         Ok(())
     }
 
     /// Connect to a BLE device (central role)
-    pub async fn connect_to_device(&self, device_info: &BLEDeviceInfo) -> Result<(), WalletError> {
+    pub async fn connect_to_device(&self, device_info: &BLEDeviceInfo) -> Result<()> {
         log::info!("Connecting to BLE device: {}", device_info.name);
         // BLE device connection logic is stubbed for build
         Ok(())
     }
 
-    pub async fn disconnect_from_device(&self) -> Result<(), WalletError> {
+    pub async fn disconnect_from_device(&self) -> Result<()> {
         log::info!("Disconnecting from BLE device");
         // No-op: connection is managed per operation
         Ok(())
     }
 
     /// Send payment data to a BLE receiver (central role)
-    pub async fn send_payment(&self) -> Result<(), WalletError> {
+    pub async fn send_payment(&self) -> Result<()> {
         log::info!("Sending payment via BLE (central role)");
         #[cfg(target_os = "android")]
         {
@@ -89,7 +90,7 @@ impl BLESecurityManager {
     }
 
     /// Receive payment data from a BLE sender (central role)
-    pub async fn receive_payment(&self) -> Result<BLEPaymentData, WalletError> {
+    pub async fn receive_payment(&self) -> Result<BLEPaymentData> {
         log::info!("Receiving payment via BLE (central role)");
         #[cfg(target_os = "android")]
         {
@@ -119,7 +120,7 @@ impl BLESecurityManager {
         &self,
         payment_data: &BLEPaymentData,
         key: &[u8],
-    ) -> Result<Vec<u8>, WalletError> {
+    ) -> Result<Vec<u8>> {
         let cipher = Aes256Gcm::new(GenericArray::from_slice(key));
         let mut nonce = [0u8; 12];
         let mut rng = OsRng;
@@ -139,7 +140,7 @@ impl BLESecurityManager {
         &self,
         data: &[u8],
         key: &[u8],
-    ) -> Result<BLEPaymentData, WalletError> {
+    ) -> Result<BLEPaymentData> {
         if data.len() < 12 {
             return Err(WalletError::crypto("Encrypted data too short".to_string()));
         }
@@ -156,13 +157,13 @@ impl BLESecurityManager {
 }
 
 /// Initialize BLE
-pub async fn init() -> Result<(), WalletError> {
+pub async fn init() -> Result<()> {
     log::info!("Initializing BLE");
     Ok(())
 }
 
 /// Cleanup BLE
-pub async fn cleanup() -> Result<(), WalletError> {
+pub async fn cleanup() -> Result<()> {
     log::info!("Cleaning up BLE");
     Ok(())
 }
