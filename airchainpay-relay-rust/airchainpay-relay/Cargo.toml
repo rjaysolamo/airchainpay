@@ -56,7 +56,6 @@ log = "0.4.27"
 actix-service = "2.0.3"
 notify = "8.1.0"
 base64 = "0.22.1"
-rlp = "0.6.1"
 colored = "3.0.0"
 
 [build-dependencies]
