@@ -378,7 +378,9 @@ impl SignatureManager {
 }
 
 impl Default for SignatureManager {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Drop for SignatureManager {
