@@ -10,6 +10,7 @@
 //! - Key exposure prevention validation
 
 use crate::shared::constants::*;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use rand_core::RngCore;
 use zeroize::Zeroizing;
@@ -161,7 +162,7 @@ impl SecurityAuditor {
     }
 
     /// Validate cryptographic parameters
-    pub fn validate_crypto_params() -> Result<(), WalletError> {
+    pub fn validate_crypto_params() -> Result<()> {
         if PRIVATE_KEY_SIZE != 32 {
             return Err(WalletError::crypto("Invalid private key size".to_string()));
         }
@@ -184,7 +185,7 @@ impl SecurityAuditor {
     }
 
     /// Validate memory safety with zeroization demonstration
-    pub fn validate_memory_safety() -> Result<(), WalletError> {
+    pub fn validate_memory_safety() -> Result<()> {
         // Demonstrate secure memory handling with Zeroizing
         let sensitive_data = Zeroizing::new([0u8; 32]);
 
@@ -198,7 +199,7 @@ impl SecurityAuditor {
     }
 
     /// Validate key security with secure generation
-    pub fn validate_key_security(key_bytes: &[u8]) -> Result<(), WalletError> {
+    pub fn validate_key_security(key_bytes: &[u8]) -> Result<()> {
         if key_bytes.len() != PRIVATE_KEY_SIZE {
             return Err(WalletError::crypto("Invalid key length".to_string()));
         }
@@ -224,7 +225,7 @@ impl SecurityAuditor {
     }
 
     /// Generate a secure test key using proper random generation
-    pub fn generate_secure_test_key() -> Result<Zeroizing<[u8; 32]>, WalletError> {
+    pub fn generate_secure_test_key() -> Result<Zeroizing<[u8; 32]>> {
         let mut key = Zeroizing::new([0u8; 32]);
         let mut rng = rand_core::OsRng;
 
@@ -238,7 +239,7 @@ impl SecurityAuditor {
     }
 
     /// Validate password strength
-    pub fn validate_password_strength(password: &str) -> Result<(), WalletError> {
+    pub fn validate_password_strength(password: &str) -> Result<()> {
         if password.len() < PASSWORD_MIN_LENGTH as usize {
             return Err(WalletError::validation("Password too short".to_string()));
         }
@@ -275,7 +276,7 @@ impl SecurityAuditor {
     }
 
     /// Validate input sanitization
-    pub fn validate_input_sanitization(input: &str, max_length: usize) -> Result<(), WalletError> {
+    pub fn validate_input_sanitization(input: &str, max_length: usize) -> Result<()> {
         if input.len() > max_length {
             return Err(WalletError::validation("Input too long".to_string()));
         }
