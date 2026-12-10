@@ -98,6 +98,9 @@
   },
   "private": true,
   "overrides": {
-    "ws": "8.23.2"
+    "ws": "8.23.2",
+    "image-size": "npm:image-size-next@1.2.2",
+    "postcss": "^8.5.23",
+    "tar": "^8.1.5"
   }
 }
