@@ -1,6 +1,7 @@
-const { ethers } = require("hardhat");
-const fs = require("fs");
-const path = require("path");
+import { network } from "hardhat";
+const { ethers } = await network.connect();
+import fs from "node:fs";
+import path from "node:path";
 
 async function checkLiskSepoliaDeployment() {
   console.log("🔍 AirChainPay - Lisk Sepolia Testnet Deployment Check");
