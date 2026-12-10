@@ -157,7 +157,10 @@ describe("OfflineSecurityVault", function () {
       };
       const sig = await signPayment(alice, payment);
 
-      await expect(vault.connect(owner).executeOfflinePayment(payment, sig)).to.changeEtherBalance(bob, pay);
+      const initialBalance = await ethers.provider.getBalance(await bob.getAddress());
+      await vault.connect(owner).executeOfflinePayment(payment, sig);
+      const finalBalance = await ethers.provider.getBalance(await bob.getAddress());
+      expect(finalBalance - initialBalance).to.equal(pay);
       expect(await vault.getEscrowBalance(await alice.getAddress())).to.equal(deposit - pay);
       expect(await vault.getNextLogicalNonce(await alice.getAddress())).to.equal(1);
     });
@@ -177,11 +180,10 @@ describe("OfflineSecurityVault", function () {
       };
       const sig = await signPayment(alice, payment);
 
-      await expect(vault.connect(owner).executeOfflinePayment(payment, sig)).to.changeTokenBalance(
-        mockToken,
-        bob,
-        pay
-      );
+      const initialBalance = await mockToken.balanceOf(await bob.getAddress());
+      await vault.connect(owner).executeOfflinePayment(payment, sig);
+      const finalBalance = await mockToken.balanceOf(await bob.getAddress());
+      expect(finalBalance - initialBalance).to.equal(pay);
       expect(await vault.getTokenEscrowBalance(await alice.getAddress(), tokenAddress)).to.equal(deposit - pay);
     });
 
@@ -306,9 +308,10 @@ describe("OfflineSecurityVault", function () {
       const sig1 = await signPayment(alice, payment1);
       const sig2 = await signPayment(alice, payment2);
 
-      await expect(
-        vault.connect(carol).submitDoubleSpendProof(payment1, sig1, payment2, sig2)
-      ).to.changeTokenBalance(mockToken, bob, deposit);
+      const initialBalance = await mockToken.balanceOf(await bob.getAddress());
+      await vault.connect(carol).submitDoubleSpendProof(payment1, sig1, payment2, sig2);
+      const finalBalance = await mockToken.balanceOf(await bob.getAddress());
+      expect(finalBalance - initialBalance).to.equal(deposit);
       expect(await vault.getTokenEscrowBalance(await alice.getAddress(), tokenAddress)).to.equal(0);
     });
 
