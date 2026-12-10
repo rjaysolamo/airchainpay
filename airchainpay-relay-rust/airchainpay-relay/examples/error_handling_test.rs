@@ -1,7 +1,7 @@
 use airchainpay_relay::infrastructure::{blockchain::manager::BlockchainManager, config::Config};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     println!("🔧 AirChainPay Relay Error Handling Test");
     println!("=========================================\n");
 
