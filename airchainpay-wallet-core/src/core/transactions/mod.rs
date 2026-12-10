@@ -4,6 +4,7 @@
 //! only an explicit successful receipt is considered confirmed.
 
 use crate::core::crypto::signatures::SignatureManager;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use crate::shared::types::{
     Amount, Network, SignedTransaction, Transaction, TransactionHash, TransactionStatus,
@@ -27,7 +28,7 @@ impl TransactionManager {
         }
     }
 
-    async fn rpc_call(&self, method: &str, params: Value) -> Result<Value, WalletError> {
+    async fn rpc_call(&self, method: &str, params: Value) -> Result<Value> {
         let body = json!({
             "jsonrpc": "2.0",
             "method": method,
@@ -61,7 +62,7 @@ impl TransactionManager {
             .ok_or_else(|| WalletError::network(format!("RPC method {method} returned no result")))
     }
 
-    pub async fn init(&self) -> Result<(), WalletError> {
+    pub async fn init(&self) -> Result<()> {
         log::info!("Initializing transaction manager");
         Ok(())
     }
@@ -71,7 +72,7 @@ impl TransactionManager {
         to: String,
         value: Amount,
         network: Network,
-    ) -> Result<Transaction, WalletError> {
+    ) -> Result<Transaction> {
         if to.is_empty() {
             return Err(WalletError::validation("Recipient address cannot be empty"));
         }
@@ -94,7 +95,7 @@ impl TransactionManager {
         transaction: &Transaction,
         private_key_id: &str,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<SignedTransaction, WalletError> {
+    ) -> Result<SignedTransaction> {
         if private_key_id.is_empty() {
             return Err(WalletError::crypto("Private key ID cannot be empty"));
         }
@@ -124,7 +125,7 @@ impl TransactionManager {
     pub async fn send_transaction(
         &self,
         signed_transaction: &SignedTransaction,
-    ) -> Result<TransactionHash, WalletError> {
+    ) -> Result<TransactionHash> {
         if signed_transaction.signature.is_empty() {
             return Err(WalletError::validation(
                 "Signed transaction cannot be empty",
@@ -152,7 +153,7 @@ impl TransactionManager {
     pub async fn get_transaction_status(
         &self,
         transaction_hash: &TransactionHash,
-    ) -> Result<TransactionStatus, WalletError> {
+    ) -> Result<TransactionStatus> {
         if transaction_hash.is_empty() {
             return Err(WalletError::validation("Transaction hash cannot be empty"));
         }
@@ -163,7 +164,7 @@ impl TransactionManager {
         transaction_status_from_receipt(&receipt)
     }
 
-    pub async fn estimate_gas(&self, to_address: &str, amount: u64) -> Result<u64, WalletError> {
+    pub async fn estimate_gas(&self, to_address: &str, amount: u64) -> Result<u64> {
         if to_address.is_empty() {
             return Err(WalletError::validation("Recipient address cannot be empty"));
         }
@@ -176,13 +177,13 @@ impl TransactionManager {
         parse_rpc_quantity(&result, "gas estimate")
     }
 
-    pub async fn get_gas_price(&self, _network: Network) -> Result<u64, WalletError> {
+    pub async fn get_gas_price(&self, _network: Network) -> Result<u64> {
         let result = self.rpc_call("eth_gasPrice", json!([])).await?;
         parse_rpc_quantity(&result, "gas price")
     }
 }
 
-fn transaction_status_from_receipt(receipt: &Value) -> Result<TransactionStatus, WalletError> {
+fn transaction_status_from_receipt(receipt: &Value) -> Result<TransactionStatus> {
     if receipt.is_null() {
         return Ok(TransactionStatus::Pending);
     }
@@ -199,7 +200,7 @@ fn transaction_status_from_receipt(receipt: &Value) -> Result<TransactionStatus,
     }
 }
 
-fn parse_rpc_quantity(value: &Value, field: &str) -> Result<u64, WalletError> {
+fn parse_rpc_quantity(value: &Value, field: &str) -> Result<u64> {
     let quantity = value
         .as_str()
         .and_then(|value| value.strip_prefix("0x"))
@@ -211,13 +212,13 @@ fn parse_rpc_quantity(value: &Value, field: &str) -> Result<u64, WalletError> {
 }
 
 /// Initialize transactions.
-pub async fn init() -> Result<(), WalletError> {
+pub async fn init() -> Result<()> {
     log::info!("Initializing transactions");
     Ok(())
 }
 
 /// Cleanup transactions.
-pub async fn cleanup() -> Result<(), WalletError> {
+pub async fn cleanup() -> Result<()> {
     log::info!("Cleaning up transactions");
     Ok(())
 }
