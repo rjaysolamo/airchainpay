@@ -1,4 +1,4 @@
-fn main() {
-    // Generate Rust code from protobuf files
-    prost_build::compile_protos(&["src/proto/transaction.proto"], &["src/proto"]).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    prost_build::compile_protos(&["src/proto/transaction.proto"], &["src/proto"])?;
+    Ok(())
 }
