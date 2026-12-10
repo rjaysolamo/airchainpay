@@ -29,14 +29,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Refresh vulnerable lockfile dependencies
-        run: |
-          cargo update
-          for directory in airchainpay-wallet airchainpay-contracts airchainpay-landing; do
-            if [ -f "$directory/package-lock.json" ]; then
-              (cd "$directory" && npm audit fix) || echo "Some fixes require a reviewed major-version upgrade in $directory; security audit remains blocking."
-            fi
-          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply non-breaking landing-page security updates
+        working-directory: airchainpay-landing
+        run: npm audit fix || true
       - name: Format
         run: cargo fmt --all
       - name: Commit formatting changes
@@ -48,7 +46,7 @@ jobs:
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -- '*.rs' Cargo.lock airchainpay-relay-rust/airchainpay-relay/Cargo.lock airchainpay-wallet/package-lock.json airchainpay-contracts/package-lock.json airchainpay-landing/package-lock.json
+            git add -- '*.rs' airchainpay-landing/package-lock.json
             git commit -m "style: format Rust workspace"
             git push origin "HEAD:$BRANCH"
             gh workflow run ci.yml --ref "$BRANCH"
