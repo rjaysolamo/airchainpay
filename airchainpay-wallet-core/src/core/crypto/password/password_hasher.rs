@@ -1,7 +1,6 @@
 use super::{PasswordAlgorithm, PasswordConfig};
 use crate::shared::error::WalletError;
 use crate::shared::WalletResult;
-use anyhow::Result;
 use argon2::password_hash::SaltString;
 use argon2::PasswordHasher;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
@@ -149,8 +148,8 @@ mod tests {
 
     #[test]
     fn test_password_hasher_new() {
-        let _hasher = WalletPasswordHasher::new_default();
-        assert!(true); // Hasher created successfully
+        let hasher = WalletPasswordHasher::new_default();
+        assert_eq!(hasher.config.algorithm, PasswordAlgorithm::Argon2);
     }
 
     #[test]
