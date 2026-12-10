@@ -245,11 +245,13 @@ impl SecureFileStorage {
 
     // Helper: Derive encryption key from password using Argon2 with secure parameters
     fn derive_key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
-        let salt = argon2::password_hash::SaltString::encode_b64(salt)?;
+        let salt = argon2::password_hash::SaltString::encode_b64(salt)
+            .map_err(|error| WalletError::crypto(error.to_string()))?;
         let argon2 = Argon2::new(
             argon2::Algorithm::Argon2id,
             argon2::Version::V0x13,
-            argon2::Params::new(65536, 3, 1, Some(32))?,
+            argon2::Params::new(65536, 3, 1, Some(32))
+                .map_err(|error| WalletError::crypto(error.to_string()))?,
         );
         let password_hash = argon2
             .hash_password(password.as_bytes(), &salt)
@@ -418,7 +420,8 @@ impl FileStorage {
 
     // Helper: Derive encryption key from password using Argon2
     fn derive_key(password: &str, salt: &[u8]) -> Result<[u8; 32]> {
-        let salt = argon2::password_hash::SaltString::encode_b64(salt)?;
+        let salt = argon2::password_hash::SaltString::encode_b64(salt)
+            .map_err(|error| WalletError::crypto(error.to_string()))?;
         let argon2 = Argon2::default();
         let password_hash = argon2
             .hash_password(password.as_bytes(), &salt)
@@ -617,7 +620,7 @@ mod tests {
         assert!(!features.has_keychain);
         assert!(!features.has_keystore);
         assert!(!features.has_biometric_auth);
-        assert_eq!(features.recommended_security_level(), SecurityLevel::Medium);
+        assert!(matches!(features.recommended_security_level(), SecurityLevel::Medium));
     }
 
     #[test]
