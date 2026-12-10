@@ -27,6 +27,12 @@ Bluetooth is a transport, not a blockchain. A transaction transferred while offl
 
 The landing page and optional infrastructure are not part of the wallet's critical transaction path.
 
+## Backend and transaction architecture
+
+The server-side relay and wallet cryptographic core are Rust. There is no Node.js backend in this repository. The Expo application and landing page still use JavaScript/TypeScript as frontend applications; the mobile app currently also contains Ethers.js transaction operations that are planned to move behind the Rust wallet-core native bridge.
+
+The migration is tracked in [Rust transaction-engine migration](docs/architecture/rust-transaction-migration.md). Do not remove the mobile Ethers.js dependency until the Rust native bridge and transaction lifecycle have equivalent tested behavior on supported platforms. Solidity contracts remain Solidity for EVM compatibility.
+
 ## Development requirements
 
 - Rust stable toolchain
