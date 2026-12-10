@@ -38,6 +38,7 @@
 //! ```
 
 use dotenv::dotenv;
+use anyhow::Result;
 use std::env;
 
 // Re-export main modules for easy access
@@ -99,7 +100,7 @@ pub mod ffi;
 pub use ffi::*;
 
 /// Initialize the wallet core with configuration from .env or safe defaults
-pub async fn init_wallet_core() -> Result<WalletCore, WalletError> {
+pub async fn init_wallet_core() -> Result<WalletCore> {
     dotenv().ok(); // Load .env if present
 
     let wallet_manager = WalletManager::new();
@@ -163,7 +164,7 @@ impl WalletCore {
         wallet_id: &str,
         name: &str,
         network: Network,
-    ) -> Result<Wallet, WalletError> {
+    ) -> Result<Wallet> {
         let secure_wallet = self
             .wallet_manager
             .create_wallet(wallet_id, name, network)
@@ -178,7 +179,7 @@ impl WalletCore {
     /// controls the same address/funds as the original. (Previously this method
     /// derived a key, discarded it, and then generated an unrelated random
     /// wallet — meaning imports never recovered the user's actual account.)
-    pub async fn import_wallet(&self, seed_phrase: &str) -> Result<Wallet, WalletError> {
+    pub async fn import_wallet(&self, seed_phrase: &str) -> Result<Wallet> {
         // Validate the seed phrase up front for a clear error message.
         crate::shared::utils::validate_seed_phrase(seed_phrase)?;
 
@@ -195,11 +196,11 @@ impl WalletCore {
         &self,
         wallet: &Wallet,
         message: &str,
-    ) -> Result<String, WalletError> {
+    ) -> Result<String> {
         self.wallet_manager.sign_message(&wallet.id, message).await
     }
 
-    pub async fn get_balance(&self, wallet: &Wallet) -> Result<String, WalletError> {
+    pub async fn get_balance(&self, wallet: &Wallet) -> Result<String> {
         self.wallet_manager.get_balance(&wallet.id).await
     }
 
@@ -207,7 +208,7 @@ impl WalletCore {
         &self,
         wallet: &Wallet,
         password: &str,
-    ) -> Result<WalletBackup, WalletError> {
+    ) -> Result<WalletBackup> {
         let backup_info = self.storage.backup_wallet(wallet, password).await?;
         Ok(WalletBackup::from(backup_info))
     }
@@ -216,7 +217,7 @@ impl WalletCore {
         &self,
         backup: &WalletBackup,
         password: &str,
-    ) -> Result<Wallet, WalletError> {
+    ) -> Result<Wallet> {
         let backup_info = WalletBackupInfo::from(backup.clone());
         self.storage.restore_wallet(&backup_info, password).await
     }
