@@ -1,4 +1,5 @@
 use crate::shared::constants::*;
+use anyhow::Result;
 use crate::shared::error::WalletError;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -28,9 +29,9 @@ impl SecurePrivateKey {
         &self,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
         f: F,
-    ) -> Result<T, WalletError>
+    ) -> Result<T>
     where
-        F: FnOnce(&[u8]) -> Result<T, WalletError>,
+        F: FnOnce(&[u8]) -> Result<T>,
     {
         // Retrieve key from secure storage into zeroized memory
         let key_bytes = Zeroizing::new(storage.retrieve(&self.key_id)?);
@@ -55,7 +56,7 @@ impl SecurePrivateKey {
         key_id: String,
         bytes: &[u8],
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<Self, WalletError> {
+    ) -> Result<Self> {
         if bytes.len() != PRIVATE_KEY_SIZE {
             return Err(WalletError::crypto(
                 "Invalid private key length".to_string(),
@@ -81,7 +82,7 @@ impl SecurePrivateKey {
     pub fn generate(
         key_id: String,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<Self, WalletError> {
+    ) -> Result<Self> {
         use rand_core::OsRng;
         use rand_core::RngCore;
         use secp256k1::SecretKey;
@@ -106,7 +107,7 @@ impl SecurePrivateKey {
     pub fn delete(
         &self,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<(), WalletError> {
+    ) -> Result<()> {
         storage.delete(&self.key_id)
     }
 
@@ -114,7 +115,7 @@ impl SecurePrivateKey {
     pub fn exists(
         &self,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<bool, WalletError> {
+    ) -> Result<bool> {
         storage.exists(&self.key_id)
     }
 
@@ -122,7 +123,7 @@ impl SecurePrivateKey {
     pub fn validate(
         &self,
         storage: &dyn crate::infrastructure::platform::PlatformStorage,
-    ) -> Result<bool, WalletError> {
+    ) -> Result<bool> {
         self.with_key(storage, |key_bytes| {
             let secret_key = secp256k1::SecretKey::from_byte_array(
                 key_bytes
@@ -174,7 +175,7 @@ mod tests {
     }
 
     impl PlatformStorage for MockStorage {
-        fn store(&self, key: &str, data: &[u8]) -> Result<(), WalletError> {
+        fn store(&self, key: &str, data: &[u8]) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -183,7 +184,7 @@ mod tests {
             Ok(())
         }
 
-        fn retrieve(&self, key: &str) -> Result<Vec<u8>, WalletError> {
+        fn retrieve(&self, key: &str) -> Result<Vec<u8>> {
             let storage = self
                 .data
                 .lock()
@@ -194,7 +195,7 @@ mod tests {
                 .ok_or_else(|| WalletError::crypto("Key not found".to_string()))
         }
 
-        fn delete(&self, key: &str) -> Result<(), WalletError> {
+        fn delete(&self, key: &str) -> Result<()> {
             let mut storage = self
                 .data
                 .lock()
@@ -203,7 +204,7 @@ mod tests {
             Ok(())
         }
 
-        fn exists(&self, key: &str) -> Result<bool, WalletError> {
+        fn exists(&self, key: &str) -> Result<bool> {
             let storage = self
                 .data
                 .lock()
@@ -211,7 +212,7 @@ mod tests {
             Ok(storage.contains_key(key))
         }
 
-        fn list_keys(&self) -> Result<Vec<String>, WalletError> {
+        fn list_keys(&self) -> Result<Vec<String>> {
             let storage = self
                 .data
                 .lock()
