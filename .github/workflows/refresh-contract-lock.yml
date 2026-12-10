@@ -6,6 +6,8 @@ on:
     paths:
       - "airchainpay-contracts/package.json"
       - ".github/workflows/refresh-contract-lock.yml"
+      - "airchainpay-contracts/hardhat.config.ts"
+      - "airchainpay-contracts/test/**"
 
 permissions:
   contents: write
@@ -21,14 +23,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: airchainpay-contracts/package-lock.json
-      - name: Regenerate lockfile from declared dependencies
+      - name: Regenerate lockfile from a clean dependency graph
         working-directory: airchainpay-contracts
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Apply non-breaking security updates
-        working-directory: airchainpay-contracts
-        run: npm audit fix --package-lock-only --ignore-scripts
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts
       - name: Install locked dependencies
         working-directory: airchainpay-contracts
         run: npm ci
@@ -49,6 +48,6 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add airchainpay-contracts/package-lock.json .github/workflows/refresh-contract-lock.yml
-            git commit -m "fix(contracts): refresh vulnerable npm lockfile"
+            git commit -m "fix(contracts): migrate to secure Hardhat 3 dependencies"
             git push origin "HEAD:$BRANCH"
           fi
