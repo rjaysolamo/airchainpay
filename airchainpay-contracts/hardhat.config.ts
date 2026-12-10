@@ -82,6 +82,7 @@ export default defineConfig({
   test: {
     mocha: {
       timeout: 60_000,
+      parallel: false,
     },
   },
 });
