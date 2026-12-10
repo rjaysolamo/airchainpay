@@ -4,6 +4,7 @@
 //! that represent the core business concept of a cryptocurrency wallet.
 
 use crate::shared::error::WalletError;
+use anyhow::Result;
 use crate::shared::types::{Address, Amount, Balance as BalanceType, Network};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -25,7 +26,7 @@ impl Wallet {
         address: String,
         _public_key: String,
         network: Network,
-    ) -> Result<Self, crate::shared::error::WalletError> {
+    ) -> Result<Self> {
         if name.is_empty() {
             return Err(crate::shared::error::WalletError::validation(
                 "Wallet name cannot be empty",
@@ -47,7 +48,7 @@ impl Wallet {
         })
     }
 
-    pub fn validate(&self) -> Result<(), crate::shared::error::WalletError> {
+    pub fn validate(&self) -> Result<()> {
         if self.address.is_empty() {
             return Err(crate::shared::error::WalletError::config(
                 "Invalid wallet address",
@@ -186,7 +187,7 @@ impl SecureSeedPhrase {
     }
 
     /// Create from words
-    pub fn from_words(words: Vec<String>) -> Result<Self, WalletError> {
+    pub fn from_words(words: Vec<String>) -> Result<Self> {
         let phrase = words.join(" ");
 
         // Validate seed phrase
