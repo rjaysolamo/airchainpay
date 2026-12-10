@@ -591,6 +591,12 @@ mod tests {
         let features = PlatformFeatures::detect();
         assert!(!features.platform_name.is_empty());
         assert!(!features.architecture.is_empty());
+        assert!(!features.has_secure_enclave);
+        assert!(!features.has_hardware_backed_storage);
+        assert!(!features.has_keychain);
+        assert!(!features.has_keystore);
+        assert!(!features.has_biometric_auth);
+        assert_eq!(features.recommended_security_level(), SecurityLevel::Medium);
     }
 
     #[test]
