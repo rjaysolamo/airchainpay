@@ -8,6 +8,8 @@ pub mod error;
 pub mod types;
 pub mod utils;
 
+pub type WalletResult<T> = anyhow::Result<T>;
+
 // Re-export shared components
 pub use constants::*;
 pub use error::*;
