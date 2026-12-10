@@ -1,0 +1,68 @@
+name: Refresh dependency lockfiles
+
+on:
+  push:
+    branches: [refactor/bluetooth-crypto-wallet]
+    paths:
+      - "airchainpay-wallet/package.json"
+      - "airchainpay-contracts/package.json"
+      - "Cargo.toml"
+      - "airchainpay-wallet-core/Cargo.toml"
+      - "airchainpay-relay-rust/airchainpay-relay/Cargo.toml"
+      - ".github/workflows/refresh-lockfiles.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/bluetooth-crypto-wallet
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh npm lockfiles without forced major upgrades
+        run: |
+          cd airchainpay-wallet
+          npm audit fix --package-lock-only
+          cd ../airchainpay-contracts
+          npm install --package-lock-only
+      - name: Refresh Cargo lockfiles
+        run: |
+          cargo update
+          cd airchainpay-relay-rust/airchainpay-relay
+          cargo update
+      - name: Verify wallet install, lint and tests
+        working-directory: airchainpay-wallet
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --runInBand
+      - name: Verify contracts install, compile and tests
+        working-directory: airchainpay-contracts
+        run: |
+          npm ci
+          npm run compile
+          npm test
+      - name: Verify Rust workspace and relay compile
+        run: |
+          cargo check --workspace --all-targets
+          cd airchainpay-relay-rust/airchainpay-relay
+          cargo check --all-targets
+      - name: Commit refreshed lockfiles and remove temporary workflow
+        env:
+          BRANCH: refactor/bluetooth-crypto-wallet
+        run: |
+          rm .github/workflows/refresh-lockfiles.yml
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock airchainpay-relay-rust/airchainpay-relay/Cargo.lock airchainpay-wallet/package-lock.json airchainpay-contracts/package-lock.json .github/workflows/refresh-lockfiles.yml
+            git commit -m "fix(deps): refresh audited dependency lockfiles"
+            git push origin "HEAD:$BRANCH"
+          fi
