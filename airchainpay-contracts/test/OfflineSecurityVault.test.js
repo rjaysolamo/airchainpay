@@ -1,5 +1,7 @@
-const { expect } = require("chai");
-const { ethers } = require("hardhat");
+import { expect } from "chai";
+import { network } from "hardhat";
+
+const { ethers } = await network.connect();
 
 // Mirrors OfflineSecurityVault.OFFLINE_PAYMENT_TYPEHASH
 const OFFLINE_PAYMENT_TYPES = {
