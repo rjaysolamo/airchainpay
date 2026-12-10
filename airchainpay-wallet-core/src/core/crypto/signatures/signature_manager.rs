@@ -3,7 +3,6 @@ use crate::core::crypto::keys::SecurePrivateKey;
 use crate::shared::error::WalletError;
 use crate::shared::types::Transaction;
 use crate::shared::WalletResult;
-use anyhow::Result;
 use ethers::types::U256;
 use rlp::RlpStream;
 use secp256k1::ecdsa::{RecoverableSignature, RecoveryId, Signature};
@@ -56,7 +55,7 @@ impl SignatureManager {
             );
 
             // Sign the message
-            let signature = self.secp.sign_ecdsa(secp_message.clone(), &secret_key);
+            let signature = self.secp.sign_ecdsa(secp_message, &secret_key);
             Ok(signature)
         })
     }
@@ -142,6 +141,7 @@ impl SignatureManager {
         buf[first_non_zero..].to_vec()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn encode_legacy_signing_payload(
         &self,
         tx: &Transaction,
@@ -169,6 +169,7 @@ impl SignatureManager {
         s.out().to_vec()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn encode_legacy_raw_tx(
         &self,
         nonce: u64,
