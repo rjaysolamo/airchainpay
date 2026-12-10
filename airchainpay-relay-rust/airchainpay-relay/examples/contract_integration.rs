@@ -3,7 +3,7 @@ use ethers::core::types::Address;
 use std::str::FromStr;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     println!("🔧 AirChainPay Relay Contract Integration Example");
     println!("================================================\n");
 
