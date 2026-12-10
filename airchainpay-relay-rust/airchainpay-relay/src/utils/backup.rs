@@ -112,7 +112,7 @@ impl BackupManager {
         &self,
         backup_type: BackupType,
         description: Option<String>,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<String> {
         let backup_id = format!(
             "backup_{}_{}",
             chrono::Utc::now().format("%Y%m%d_%H%M%S"),
@@ -300,7 +300,7 @@ impl BackupManager {
         &self,
         backup_path: &Path,
         backup_type: &BackupType,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let data_path = Path::new(&self.data_dir);
 
         // Create tar command
@@ -342,7 +342,7 @@ impl BackupManager {
     async fn calculate_checksum(
         &self,
         file_path: &Path,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<String> {
         let mut file = fs::File::open(file_path)?;
         let mut buffer = Vec::new();
         file.read_to_end(&mut buffer)?;
@@ -358,7 +358,7 @@ impl BackupManager {
         &self,
         backup_id: &str,
         metadata: &BackupMetadata,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         let metadata_path =
             Path::new(&self.config.backup_dir).join(format!("{backup_id}.meta.json"));
         let json = serde_json::to_string_pretty(metadata)?;
@@ -371,7 +371,7 @@ impl BackupManager {
         backup_id: &str,
         restore_path: Option<&str>,
         options: RestoreOptions,
-    ) -> Result<RestoreResult, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<RestoreResult> {
         let backups = self.backups.read().await;
 
         if let Some(metadata) = backups.get(backup_id) {
@@ -463,7 +463,7 @@ impl BackupManager {
     pub async fn verify_backup_integrity(
         &self,
         backup_id: &str,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<bool> {
         let backups = self.backups.read().await;
 
         if let Some(metadata) = backups.get(backup_id) {
@@ -533,7 +533,7 @@ impl BackupManager {
         }
     }
 
-    pub async fn delete_backup(&self, backup_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn delete_backup(&self, backup_id: &str) -> anyhow::Result<()> {
         let backup_path = Path::new(&self.config.backup_dir).join(format!("{backup_id}.tar.gz"));
         let metadata_path =
             Path::new(&self.config.backup_dir).join(format!("{backup_id}.meta.json"));
@@ -556,7 +556,7 @@ impl BackupManager {
         Ok(())
     }
 
-    pub async fn cleanup_old_backups(&self) -> Result<usize, Box<dyn std::error::Error>> {
+    pub async fn cleanup_old_backups(&self) -> anyhow::Result<usize> {
         let retention_date = Utc::now() - chrono::Duration::days(self.config.retention_days as i64);
         let backups = self.backups.read().await;
 
@@ -617,7 +617,7 @@ impl BackupManager {
     pub async fn encrypt_backup(
         &self,
         backup_path: &Path,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<()> {
         // Implementation for encrypting backup files
         println!("Encrypting backup: {backup_path:?}");
         Ok(())
@@ -627,7 +627,7 @@ impl BackupManager {
     pub async fn decrypt_backup(
         &self,
         backup_path: &Path,
-    ) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    ) -> anyhow::Result<PathBuf> {
         // Implementation for decrypting backup files
         println!("Decrypting backup: {backup_path:?}");
         Ok(backup_path.to_path_buf())
