@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import { logger } from '../utils/Logger';
 import { BLEPaymentData, SupportedToken, SUPPORTED_TOKENS } from './BluetoothManager';
 
@@ -93,7 +92,6 @@ export class BLEAdvertisingSecurity {
     securityConfig: SecurityConfig
   ): Promise<{ success: boolean; error?: string; sessionId?: string }> {
     const sessionId = `${deviceName}-${Date.now()}`;
-    const startTime = Date.now();
     
     try {
       // Initialize security metrics
