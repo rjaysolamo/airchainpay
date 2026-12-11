@@ -1394,12 +1394,8 @@ export class MultiChainWalletManager {
   /**
    * Get contract address for a specific chain
    */
-  private getContractAddress(chainId: string): string {
-    const chain = SUPPORTED_CHAINS[chainId];
-    if (!chain?.contractAddress) {
-      throw new Error(`Contract address not configured for chain: ${chainId}`);
-    }
-    return chain.contractAddress;
+  private getContractAddress(_chainId: string): string {
+    throw new Error('Contract-based meta-transactions are disabled; use native signed ETH transfers');
   }
 
   // Add method to check if wallet password exists
