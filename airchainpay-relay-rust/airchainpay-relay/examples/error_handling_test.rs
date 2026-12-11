@@ -5,7 +5,6 @@ async fn main() -> anyhow::Result<()> {
     println!("🔧 AirChainPay Relay Error Handling Test");
     println!("=========================================\n");
 
-    // Test 1: Configuration validation
     println!("📋 Test 1: Configuration Validation");
     println!("-----------------------------------");
 
@@ -14,8 +13,6 @@ async fn main() -> anyhow::Result<()> {
             println!("✅ Configuration loaded successfully");
             println!("   Environment: {}", config.environment);
             println!("   Supported chains: {}", config.supported_chains.len());
-
-            // Configuration is already validated in Config::new()
             println!("✅ Configuration validation passed");
         }
         Err(e) => {
@@ -24,7 +21,6 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    // Test 2: Contract address validation
     println!("\n📋 Test 2: Contract Address Validation");
     println!("--------------------------------------");
 
@@ -53,7 +49,6 @@ async fn main() -> anyhow::Result<()> {
         println!("   ❌ {}: {}", address, is_valid);
     }
 
-    // Test 3: Environment variable validation
     println!("\n📋 Test 3: Environment Variable Validation");
     println!("------------------------------------------");
 
@@ -70,31 +65,26 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    // Test 4: Blockchain manager initialization
     println!("\n📋 Test 4: Blockchain Manager Initialization");
     println!("---------------------------------------------");
 
     match Config::new() {
-        Ok(config) => {
-            match BlockchainManager::new(config) {
-                Ok(manager) => {
-                    println!("✅ Blockchain manager initialized successfully");
-
-                    // Test network status
-                    match manager.get_network_status().await {
-                        Ok(status) => println!("✅ Network status retrieved: {:?}", status),
-                        Err(e) => println!("❌ Network status failed: {}", e),
-                    }
-                }
-                Err(e) => {
-                    println!("❌ Blockchain manager initialization failed: {}", e);
-                    return Err(e.into());
+        Ok(config) => match BlockchainManager::new(config) {
+            Ok(manager) => {
+                println!("✅ Blockchain manager initialized successfully");
+                match manager.get_network_status().await {
+                    Ok(status) => println!("✅ Network status retrieved: {:?}", status),
+                    Err(e) => println!("❌ Network status failed: {}", e),
                 }
             }
-        }
+            Err(e) => {
+                println!("❌ Blockchain manager initialization failed: {}", e);
+                return Err(e);
+            }
+        },
         Err(e) => {
             println!("❌ Configuration loading failed: {}", e);
-            return Err(e.into());
+            return Err(e);
         }
     }
 
