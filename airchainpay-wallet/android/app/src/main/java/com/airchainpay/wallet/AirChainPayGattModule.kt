@@ -41,6 +41,7 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
   private val connectedDevices = mutableMapOf<String, BluetoothDevice>()
   private var metadata = "{}"
   private var previousDeviceName: String? = null
+  private var pendingStartPromise: Promise? = null
 
   override fun getName(): String = "AirChainPayGattServer"
 
@@ -90,36 +91,11 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
 
       gattServer = bluetoothManager.openGattServer(reactApplicationContext, callback)
         ?: throw IllegalStateException("Unable to open BLE GATT server")
+      pendingStartPromise = promise
       if (!gattServer!!.addService(service)) {
+        pendingStartPromise = null
         throw IllegalStateException("Unable to register AirChainPay GATT service")
       }
-
-      advertiser = adapter.bluetoothLeAdvertiser
-        ?: throw IllegalStateException("BLE peripheral advertising is not supported")
-      advertiseCallback = object : AdvertiseCallback() {
-        override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-          promise.resolve(true)
-        }
-
-        override fun onStartFailure(errorCode: Int) {
-          stopServerInternal()
-          promise.reject("BLE_ADVERTISE_FAILED", "BLE advertising failed: $errorCode")
-        }
-      }
-      val settings = AdvertiseSettings.Builder()
-        .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-        .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
-        .setConnectable(true)
-        .setTimeout(0)
-        .build()
-      val data = AdvertiseData.Builder()
-        .addServiceUuid(ParcelUuid(SERVICE_UUID))
-        .setIncludeDeviceName(false)
-        .build()
-      val scanResponse = AdvertiseData.Builder()
-        .setIncludeDeviceName(true)
-        .build()
-      advertiser!!.startAdvertising(settings, data, scanResponse, advertiseCallback)
     } catch (error: Exception) {
       stopServerInternal()
       promise.reject("BLE_GATT_START_FAILED", error.message, error)
@@ -158,6 +134,7 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
       advertiseCallback?.let { advertiser?.stopAdvertising(it) }
     } catch (_: Exception) {}
     advertiseCallback = null
+    pendingStartPromise = null
     advertiser = null
     try {
       gattServer?.clearServices()
@@ -175,7 +152,54 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
     previousDeviceName = null
   }
 
+  private fun startAdvertising(promise: Promise) {
+    try {
+      val adapter = bluetoothManager?.adapter
+        ?: throw IllegalStateException("Bluetooth adapter is unavailable")
+      advertiser = adapter.bluetoothLeAdvertiser
+        ?: throw IllegalStateException("BLE peripheral advertising is not supported")
+      advertiseCallback = object : AdvertiseCallback() {
+        override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+          promise.resolve(true)
+        }
+
+        override fun onStartFailure(errorCode: Int) {
+          stopServerInternal()
+          promise.reject("BLE_ADVERTISE_FAILED", "BLE advertising failed: $errorCode")
+        }
+      }
+      val settings = AdvertiseSettings.Builder()
+        .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+        .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+        .setConnectable(true)
+        .setTimeout(0)
+        .build()
+      val data = AdvertiseData.Builder()
+        .addServiceUuid(ParcelUuid(SERVICE_UUID))
+        .setIncludeDeviceName(false)
+        .build()
+      val scanResponse = AdvertiseData.Builder()
+        .setIncludeDeviceName(true)
+        .build()
+      advertiser!!.startAdvertising(settings, data, scanResponse, advertiseCallback)
+    } catch (error: Exception) {
+      stopServerInternal()
+      promise.reject("BLE_ADVERTISE_FAILED", error.message, error)
+    }
+  }
+
   private val callback = object : BluetoothGattServerCallback() {
+    override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+      val promise = pendingStartPromise ?: return
+      pendingStartPromise = null
+      if (status != BluetoothGatt.GATT_SUCCESS) {
+        stopServerInternal()
+        promise.reject("BLE_GATT_SERVICE_FAILED", "Unable to register AirChainPay GATT service: $status")
+      } else {
+        startAdvertising(promise)
+      }
+    }
+
     override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
       if (newState == BluetoothProfile.STATE_CONNECTED) {
         connectedDevices[device.address] = device
