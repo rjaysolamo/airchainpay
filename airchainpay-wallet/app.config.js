@@ -18,6 +18,7 @@ module.exports = {
     },
     assetBundlePatterns: ["**/*"],
     plugins: [
+      "expo-router",
       [
         "react-native-ble-plx",
         {
