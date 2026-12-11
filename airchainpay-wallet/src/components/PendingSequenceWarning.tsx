@@ -59,7 +59,7 @@ export const PendingSequenceWarning: React.FC<PendingSequenceWarningProps> = ({ 
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {groups.map((group) => {
         const hasGap = !group.isContiguous;
-        const accent = hasGap ? '#FF8800' : colors.primary;
+        const accent = hasGap ? '#FF8800' : colors.buttonPrimary;
         const key = `${group.chainId}:${group.from ?? ''}`;
 
         return (
