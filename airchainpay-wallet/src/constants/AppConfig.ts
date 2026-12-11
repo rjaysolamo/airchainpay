@@ -5,29 +5,9 @@
 import Constants from 'expo-constants';
 
 // Get RPC URL from environment or use defaults
-function getRpcUrl(chainId: string): string {
+function getRpcUrl(): string {
   const extra = Constants.expoConfig?.extra || {};
-  
-  console.log(`[AppConfig] Getting RPC URL for chainId: ${chainId}`);
-  console.log(`[AppConfig] Configuration loaded for chain: ${chainId}`);
-  
-  let rpcUrl = '';
-  switch (chainId) {
-    case 'base_sepolia':
-      rpcUrl = extra.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org';
-      break;
-    case 'core_testnet':
-      rpcUrl = extra.CORE_TESTNET_RPC_URL || 'https://rpc.test2.btcs.network';
-      break;
-    case 'morph_holesky':
-      rpcUrl = extra.MORPH_HOLESKY_RPC_URL || 'https://ethereum-holesky-rpc.publicnode.com/';
-      break;
-    default:
-      rpcUrl = '';
-  }
-  
-  console.log(`[AppConfig] RPC URL resolved for ${chainId}: [REDACTED]`);
-  return rpcUrl;
+  return extra.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org';
 }
 
 export type ChainType = 'evm' | 'bitcoin' | 'other';
@@ -48,75 +28,18 @@ export interface ChainConfig {
 }
 
 
-export const SUPPORTED_CHAINS: { [key: string]: ChainConfig } = {
+export const SUPPORTED_CHAINS: Record<string, ChainConfig> = {
   base_sepolia: {
     id: 'base_sepolia',
     name: 'Base Sepolia',
     chainId: 84532,
-    rpcUrl: getRpcUrl('base_sepolia'),
-    backupRpcUrls: [
-      'https://sepolia.base.org',
-      'https://base-sepolia.publicnode.com',
-      'https://base-sepolia.drpc.org'
-    ],
+    rpcUrl: getRpcUrl(),
     nativeCurrency: {
       name: 'Ethereum',
       symbol: 'ETH',
       decimals: 18,
     },
     blockExplorer: 'https://sepolia.basescan.org',
-    type: 'evm',
-  },
-  core_testnet: {
-    id: 'core_testnet',
-    name: 'Core Testnet',
-    chainId: 1114,
-    rpcUrl: getRpcUrl('core_testnet'),
-    backupRpcUrls: [
-      'https://rpc.test2.btcs.network',
-      'https://core-testnet.publicnode.com',
-      'https://core-testnet.drpc.org'
-    ],
-    nativeCurrency: {
-      name: 'TCORE2',
-      symbol: 'TCORE2',
-      decimals: 18,
-    },
-    blockExplorer: 'https://scan.test2.btcs.network',
-    type: 'evm',
-  },
-  morph_holesky: {
-    id: 'morph_holesky',
-    name: 'Morph Holesky Testnet',
-    chainId: 17000,
-    rpcUrl: 'https://holesky.drpc.org',
-    backupRpcUrls: [
-      'https://holesky.drpc.org',
-      'https://holesky.publicnode.com'
-    ],
-    nativeCurrency: {
-      name: 'Ethereum',
-      symbol: 'ETH',
-      decimals: 18,
-    },
-    blockExplorer: 'https://holesky.etherscan.io',
-    type: 'evm',
-  },
-  lisk_sepolia: {
-    id: 'lisk_sepolia',
-    name: 'Lisk Sepolia Testnet',
-    chainId: 4202,
-    rpcUrl: 'https://rpc.sepolia-api.lisk.com',
-    backupRpcUrls: [
-      'https://rpc.sepolia-api.lisk.com',
-      'https://lisk-sepolia.publicnode.com'
-    ],
-    nativeCurrency: {
-      name: 'Ethereum',
-      symbol: 'ETH',
-      decimals: 18,
-    },
-    blockExplorer: 'https://sepolia-blockscout.lisk.com/',
     type: 'evm',
   },
 };
@@ -325,10 +248,7 @@ export const TRANSACTION_CONFIG = {
   retryDelay: 2000,
   timeout: 60000,
   maxGasPrice: {
-    base_sepolia: '50000000000', // 50 gwei (updated to match GasPriceValidator)
-    core_testnet: '100000000000', // 100 gwei (updated to match GasPriceValidator)
-    morph_holesky: '50000000000', // 50 gwei
-    lisk_sepolia: '50000000000', // 50 gwei
+    base_sepolia: '50000000000',
   },
 };
 
