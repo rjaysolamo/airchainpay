@@ -119,7 +119,7 @@ export class BLETransport {
         throw new Error('Locally signed transaction failed validation');
       }
 
-      const response = await this.waitForReceiverConfirmation(connected, signed.hash, signedTx);
+      const response = await this.waitForReceiverConfirmation(connected, signedTx);
       if (response.type === 'error') throw new Error(response.message || 'Receiver rejected the transaction');
       if (
         response.type !== 'transaction_confirmation' ||
@@ -166,7 +166,6 @@ export class BLETransport {
 
   private async waitForReceiverConfirmation(
     device: Device,
-    expectedHash: string,
     signedTx: string
   ): Promise<{ type: string; transactionHash?: string; confirmed?: boolean; message?: string }> {
     return new Promise((resolve, reject) => {
