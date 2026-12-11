@@ -16,8 +16,8 @@ impl BlockchainManager {
         let mut providers = HashMap::new();
 
         for (chain_id, chain_config) in &config.supported_chains {
-            let provider = Provider::<Http>::try_from(chain_config.rpc_url.as_str())
-                .map_err(|error| {
+            let provider =
+                Provider::<Http>::try_from(chain_config.rpc_url.as_str()).map_err(|error| {
                     anyhow!(
                         "Failed to create HTTP provider for chain {}: {}",
                         chain_id,
@@ -48,7 +48,10 @@ impl BlockchainManager {
                     );
                 }
                 Err(error) => {
-                    status.insert(format!("chain_{}", chain_id), format!("unhealthy:{}", error));
+                    status.insert(
+                        format!("chain_{}", chain_id),
+                        format!("unhealthy:{}", error),
+                    );
                 }
             }
         }
@@ -81,9 +84,7 @@ impl BlockchainManager {
             .ok_or_else(|| anyhow!("No signedTx string in transaction metadata"))?;
         let raw_tx = hex::decode(signed_tx.trim_start_matches("0x"))?;
 
-        let pending_tx = provider
-            .send_raw_transaction(Bytes::from(raw_tx))
-            .await?;
+        let pending_tx = provider.send_raw_transaction(Bytes::from(raw_tx)).await?;
         let receipt = pending_tx
             .await?
             .ok_or_else(|| anyhow!("Transaction was not mined before the provider timeout"))?;
