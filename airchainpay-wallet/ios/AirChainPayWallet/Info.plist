@@ -52,17 +52,10 @@
       <true/>
     </dict>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>We need access to Bluetooth to enable secure contactless payments.</string>
-    <key>NSBluetoothPeripheralUsageDescription</key>
-    <string>We need access to Bluetooth to enable secure contactless payments.</string>
-    <key>NSCameraUsageDescription</key>
-    <string>We need access to your camera to scan QR codes for payments and wallet imports.</string>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your microphone</string>
+    <string>AirChainPay uses Bluetooth to exchange signed test transactions.</string>
     <key>UIBackgroundModes</key>
     <array>
       <string>bluetooth-central</string>
-      <string>bluetooth-peripheral</string>
     </array>
     <key>UILaunchStoryboardName</key>
     <string>SplashScreen</string>
