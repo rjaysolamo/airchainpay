@@ -174,7 +174,7 @@ export const CrossWalletSecurityWarning: React.FC<CrossWalletSecurityWarningProp
           )}
           
           <TouchableOpacity
-            style={[styles.learnMoreButton, { backgroundColor: colors.primary }]}
+            style={[styles.learnMoreButton, { backgroundColor: colors.buttonPrimary }]}
             onPress={showSecurityInfo}
           >
             <Text style={[styles.learnMoreText, { color: colors.background }]}>
