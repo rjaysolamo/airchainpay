@@ -105,7 +105,8 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
           transactionHash: payload?.transactionHash || '',
           paymentConfirmed: payload?.confirmed === true
         };
-        if (!this.expectedTransactionHash || transactionResult.transactionHash.toLowerCase() !== this.expectedTransactionHash.toLowerCase()) {
+        const expectedHash = String(this.expectedTransactionHash ?? '');
+        if (!expectedHash || transactionResult.transactionHash.toLowerCase() !== expectedHash.toLowerCase()) {
           throw new Error('Receiver confirmation does not match the transaction signed by this wallet');
         }
         await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
