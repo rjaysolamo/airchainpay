@@ -41,14 +41,7 @@ export class BLEReceiverService {
           const request = await this.processRawEnvelope(deviceId, data);
           if (request) {
             onPaymentRequest(request);
-            // Execute and respond over BLE
-            try {
-              await this.handlePaymentRequest(deviceId, request);
-              this.monitor.recordSuccessMetrics('no-session', Buffer.byteLength(data, 'utf8'));
-            } catch (err) {
-              logger.error('[BLEReceiverService] Failed to handle payment request', err);
-              this.monitor.recordErrorMetrics('no-session', err as Error, { type: 'payment_request' });
-            }
+            this.monitor.recordSuccessMetrics('no-session', Buffer.byteLength(data, 'utf8'));
           }
         } catch (error) {
           logger.warn('[BLEReceiverService] Failed to process incoming payment request', error);
@@ -106,15 +99,7 @@ export class BLEReceiverService {
           });
           return null;
         }
-        request = {
-          to: decrypted.to,
-          amount: decrypted.amount,
-          chainId: decrypted.chainId,
-          transport: 'ble',
-          paymentReference: decrypted.paymentReference,
-          token: decrypted.token,
-          metadata: decrypted.metadata
-        } as PaymentRequest;
+        throw new Error('BLE receiver accepts only signed native ETH transfers on Base Sepolia');
       } else {
         throw new Error('Unencrypted or unsupported BLE payment payload');
       }
