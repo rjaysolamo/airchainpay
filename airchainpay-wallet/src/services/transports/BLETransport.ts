@@ -2,16 +2,12 @@
 // Actor → Scan → Connect → Send Payment → Get Transaction Hash → Advertiser Receives Token → Advertiser Advertises
 import { logger } from '../../utils/Logger';
 import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, BLEPaymentData, SupportedToken } from '../../bluetooth/BluetoothManager';
-import { TransactionBuilder } from '../../utils/TransactionBuilder';
 import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
 import { TransactionService } from '../TransactionService';
 import { BLEError } from '../../utils/ErrorClasses';
 import { PaymentRequest } from '../PaymentService';
 import { Device } from 'react-native-ble-plx';
-import { TxQueue } from '../TxQueue';
 import { ethers } from 'ethers';
-import offlineSecurityService from '../OfflineSecurityService';
-import { TokenInfo } from '../../wallet/TokenWalletManager';
 import { createEnvelope, parseEnvelope } from './BLEEnvelope';
 import { BLESecurity } from '../../utils/crypto/BLESecurity';
 import { BLEAdvertisingMonitor } from '../../bluetooth/BLEAdvertisingMonitor';
@@ -120,128 +116,6 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     } catch (error: unknown) {
       logger.error('[BLETransport] BLE payment failed:', error);
       throw new Error(`BLE payment failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /**
-   * Enhanced offline transaction queueing with centralized security checks
-   */
-  private async queueOfflineTransactionWithCentralizedSecurity(txData: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
-    try {
-      logger.info('[BLETransport] Performing centralized security checks for offline transaction');
-
-      const { to, amount, chainId, token, paymentReference, device } = txData;
-
-      // Use centralized security service for all checks
-      const tokenInfo: TokenInfo = token
-        ? {
-            symbol: token.symbol,
-            name: token.symbol,
-            decimals: token.decimals,
-            address: token.address,
-            chainId: chainId,
-            isNative: token.isNative
-          }
-        : {
-            symbol: 'ETH',
-            name: 'Ethereum',
-            decimals: 18,
-            address: '',
-            chainId: chainId,
-            isNative: true
-          };
-
-      // Perform comprehensive security checks using centralized service
-      await offlineSecurityService.performOfflineSecurityCheck(
-        to,
-        amount,
-        chainId,
-        tokenInfo
-      );
-
-      // Validate amount before parsing
-      if (!amount || typeof amount !== 'string') {
-        throw new Error(`Invalid amount: ${amount}. Must be a non-empty string.`);
-      }
-      
-      const amountString = amount.trim();
-      if (amountString === '') {
-        throw new Error('Amount cannot be empty');
-      }
-      
-      // Check if the original amount was actually NaN
-      if (typeof amount === 'number' && isNaN(amount)) {
-        throw new Error('Amount is NaN (number)');
-      }
-      
-      // Additional validation to catch NaN early
-      if (amountString === 'NaN' || amountString === 'undefined' || amountString === 'null') {
-        throw new Error(`Invalid amount string: ${amountString}`);
-      }
-      
-      // Validate amount is a valid number
-      const amountNum = parseFloat(amountString);
-      if (isNaN(amountNum) || amountNum <= 0) {
-        throw new Error(`Invalid amount: ${amountString}. Must be a positive number.`);
-      }
-      
-      logger.info('[BLETransport] Amount validation passed', {
-        originalAmount: amountString,
-        parsedAmount: amountNum,
-        tokenDecimals: token?.decimals || 18,
-        isNative: token?.isNative
-      });
-
-      // Create transaction object for signing with validated amount
-      const transaction = {
-        to: to,
-        value: token?.isNative ? ethers.parseEther(amountString) : ethers.parseUnits(amountString, token?.decimals || 18),
-        data: paymentReference ? ethers.hexlify(ethers.toUtf8Bytes(paymentReference)) : undefined
-      };
-
-      // Sign transaction for offline queueing
-      const signedTx = await this.walletManager.signTransaction(transaction, chainId);
-      
-      // Add to offline queue with enhanced metadata
-      const transactionId = Date.now().toString();
-      await TxQueue.addTransaction({
-        id: transactionId,
-        to: to,
-        amount: amount,
-        status: 'pending',
-        chainId: chainId,
-        timestamp: Date.now(),
-        signedTx: signedTx,
-        transport: 'ble',
-        paymentReference: paymentReference,
-        metadata: {
-          merchant: device.name || device.localName || 'BLE Device',
-          location: 'Offline BLE Transaction',
-          timestamp: Date.now()
-        }
-      });
-
-      // Update offline balance tracking using centralized service
-      await offlineSecurityService.updateOfflineBalanceTracking(chainId, amount, tokenInfo);
-
-      logger.info('[BLETransport] Transaction queued for offline processing with centralized security validation', {
-        to,
-        amount,
-        chainId,
-        transport: 'ble'
-      });
-
-      return {
-        status: 'queued',
-        transport: 'ble',
-        message: 'Transaction queued for offline processing (security validated)',
-        timestamp: Date.now(),
-        deviceId: device.id,
-        deviceName: device.name || device.localName || undefined
-      };
-    } catch (error: unknown) {
-      logger.error('[BLETransport] Centralized security check failed:', error);
-      throw error;
     }
   }
 
