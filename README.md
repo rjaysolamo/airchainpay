@@ -12,6 +12,10 @@ AirChainPay is a minimal mobile proof of concept for transferring a signed nativ
 
 **Bluetooth is transport, not settlement.** The receiving phone needs internet access to broadcast the transaction, and the payment is only complete after Base Sepolia confirms it.
 
+## Current implementation status
+
+The repository has been reduced to this flow, but the two-phone transfer is **not yet proven**. The current BLE advertiser only handles discovery; the receiver still needs a GATT peripheral service that accepts the sender's write and returns a notification. Until that receiver service is implemented and tested on two physical Android devices, do not treat the transfer flow as working.
+
 ## Deliberate scope
 
 - Network: Base Sepolia (chain ID 84532) only.
