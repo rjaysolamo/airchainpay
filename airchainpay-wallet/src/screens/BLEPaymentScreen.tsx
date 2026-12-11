@@ -17,6 +17,8 @@ import { BLETransport } from '../services/transports/BLETransport';
 import { BLEPaymentData, SupportedToken, SUPPORTED_TOKENS } from '../bluetooth/BluetoothManager';
 import { SUPPORTED_CHAINS } from '../constants/AppConfig';
 import { Device } from 'react-native-ble-plx';
+import { Buffer } from 'buffer';
+import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
 import BLEDeviceScanner from '../components/BLEDeviceScanner';
 
 export default function BLEPaymentScreen() {
@@ -87,10 +89,49 @@ export default function BLEPaymentScreen() {
   }, [blePaymentService]);
 
   // Handle device selection from scanner
-  const handleDeviceSelect = useCallback((device: Device, paymentData?: BLEPaymentData) => {
-    setSelectedDevice({ device, paymentData });
-    setCurrentStep(1);
-    logger.info('[BLE Payment] Device selected:', device.name || device.id);
+  const handleDeviceSelect = useCallback(async (device: Device, paymentData?: BLEPaymentData) => {
+    try {
+      setErrorMessage(null);
+      setStatusText('Connecting and reading receiver details...');
+      const manager = BluetoothManager.getInstance();
+      const connected = manager.isDeviceConnected(device.id)
+        ? manager.getConnectedDevices().get(device.id)?.device || device
+        : await manager.connectToDevice(device);
+      const characteristic = await connected.readCharacteristicForService(
+        AIRCHAINPAY_SERVICE_UUID,
+        AIRCHAINPAY_CHARACTERISTIC_UUID
+      );
+      if (!characteristic.value) throw new Error('Receiver did not provide payment details');
+      const details = JSON.parse(Buffer.from(characteristic.value, 'base64').toString('utf8')) as {
+        walletAddress?: string; amount?: string; token?: string; chainId?: string;
+      };
+      if (
+        !details.walletAddress ||
+        !details.amount ||
+        details.token !== 'ETH' ||
+        details.chainId !== 'base_sepolia'
+      ) {
+        throw new Error('Receiver advertised invalid payment details');
+      }
+      setSelectedDevice({
+        device: connected,
+        paymentData: {
+          walletAddress: details.walletAddress,
+          amount: details.amount,
+          token: 'ETH',
+          chainId: 'base_sepolia',
+          timestamp: Date.now()
+        }
+      });
+      setCurrentStep(1);
+      setStatusText('');
+      logger.info('[BLE Payment] Connected to receiver and loaded payment details', { deviceId: device.id });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setErrorMessage(`Unable to connect to receiver: ${message}`);
+      setStatusText('Connection failed');
+      logger.error('[BLE Payment] Receiver detail read failed:', error);
+    }
   }, []);
 
   // Start advertising
