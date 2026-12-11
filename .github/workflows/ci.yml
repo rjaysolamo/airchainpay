@@ -112,6 +112,8 @@ jobs:
       - run: npm ci
       - name: Lint
         run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
       - name: Tests
         run: npm test -- --runInBand
 
