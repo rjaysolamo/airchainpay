@@ -55,15 +55,22 @@ export class BLEReceiverService {
       void this.handleWrite(event, metadata);
     });
     const deviceName = 'AirChainPay';
-    await this.module.startServer(deviceName, JSON.stringify(metadata));
-    this.isRunning = true;
-    logger.info('[BLE Receiver] GATT server and connectable advertisement started');
+    try {
+      await this.module.startServer(deviceName, JSON.stringify(metadata));
+      this.isRunning = true;
+      logger.info('[BLE Receiver] GATT server and connectable advertisement started');
+    } catch (error) {
+      this.stopListener();
+      throw error;
+    }
   }
 
   async stop(): Promise<void> {
     this.stopListener();
     if (this.module && this.isRunning) await this.module.stopServer();
     this.isRunning = false;
+    this.chunks.clear();
+    this.processing.clear();
   }
 
   private stopListener(): void {
@@ -102,8 +109,12 @@ export class BLEReceiverService {
         ) {
           throw new Error('Invalid BLE transaction frame');
         }
+        for (const [chunkKey, chunk] of this.chunks) {
+          if (Date.now() - chunk.createdAt > 120_000) this.chunks.delete(chunkKey);
+        }
         const key = `${event.deviceAddress}:${frame.id}`;
         let pending = this.chunks.get(key);
+        if (!pending && this.chunks.size >= 8) throw new Error('Too many incomplete BLE messages');
         if (!pending || Date.now() - pending.createdAt > 120_000 || pending.total !== frame.n) {
           pending = { total: frame.n!, parts: new Map<number, string>(), createdAt: Date.now() };
           this.chunks.set(key, pending);
