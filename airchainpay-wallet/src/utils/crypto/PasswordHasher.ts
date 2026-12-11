@@ -23,7 +23,9 @@ export class PasswordHasher {
    * Generate a cryptographically secure random salt
    */
   private static generateSalt(): string {
-    return CryptoJS.lib.WordArray.random(this.SALT_LENGTH).toString();
+    return Array.from(this.getRandomBytes(this.SALT_LENGTH), byte =>
+      byte.toString(16).padStart(2, '0')
+    ).join('');
   }
 
   /**
@@ -146,32 +148,21 @@ export class PasswordHasher {
   }
 
   /**
-   * Cryptographically secure random bytes.
-   *
-   * Prefers the platform CSPRNG (`crypto.getRandomValues`, provided in React
-   * Native by the `react-native-get-random-values` polyfill) and falls back to
-   * crypto-js `WordArray.random` (also CSPRNG-backed when the polyfill is
-   * present). It NEVER uses `Math.random()`.
+   * Return bytes from the platform CSPRNG. React Native installs
+   * `crypto.getRandomValues` through the entrypoint polyfill.
    */
   private static getRandomBytes(length: number): Uint8Array {
-    const bytes = new Uint8Array(length);
     const cryptoObj =
       typeof globalThis !== 'undefined'
         ? (globalThis as unknown as {
             crypto?: { getRandomValues?: (array: Uint8Array) => Uint8Array };
           }).crypto
         : undefined;
-    if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
-      cryptoObj.getRandomValues(bytes);
-      return bytes;
+    if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
+      throw new Error('Secure random number generation is unavailable');
     }
-    // Fallback: crypto-js WordArray.random (consistent with how salts/IVs are
-    // generated elsewhere in this codebase) — still a strict improvement over
-    // Math.random().
-    const wordArray = CryptoJS.lib.WordArray.random(length);
-    for (let i = 0; i < length; i++) {
-      bytes[i] = (wordArray.words[i >>> 2] >>> (24 - (i % 4) * 8)) & 0xff;
-    }
+    const bytes = new Uint8Array(length);
+    cryptoObj.getRandomValues(bytes);
     return bytes;
   }
 
