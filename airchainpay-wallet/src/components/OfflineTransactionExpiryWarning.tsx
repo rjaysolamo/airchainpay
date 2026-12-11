@@ -275,7 +275,7 @@ export const OfflineTransactionExpiryWarning: React.FC<OfflineTransactionExpiryW
           </ScrollView>
           
           <TouchableOpacity
-            style={[styles.learnMoreButton, { backgroundColor: colors.primary }]}
+            style={[styles.learnMoreButton, { backgroundColor: colors.buttonPrimary }]}
             onPress={showExpiryInfo}
           >
             <Text style={[styles.learnMoreText, { color: colors.background }]}>
