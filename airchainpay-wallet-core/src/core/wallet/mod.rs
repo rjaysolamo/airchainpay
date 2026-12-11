@@ -350,6 +350,12 @@ impl WalletManager {
     }
 }
 
+impl Default for WalletManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,11 +408,5 @@ mod tests {
         assert!(resolve_rpc_url(&Network::BaseSepolia)
             .unwrap()
             .starts_with("http"));
-    }
-}
-
-impl Default for WalletManager {
-    fn default() -> Self {
-        Self::new()
     }
 }
