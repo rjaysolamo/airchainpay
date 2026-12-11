@@ -217,8 +217,8 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       this.sessionId = confirm.sessionId;
       logger.info('[BLETransport] Key exchange completed', { sessionId: this.sessionId });
     } catch (error) {
-      logger.warn('[BLETransport] Key exchange failed; proceeding without session', error);
       this.sessionId = null;
+      throw new Error(`BLE secure key exchange failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -265,16 +265,22 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     }
     this.expectedTransactionHash = parsedSignedTransaction.hash;
 
-    const payload = {
-      type: 'signed_transaction',
-      from,
+    if (!this.sessionId || !this.security.isSessionValid(this.sessionId)) {
+      throw new Error('BLE secure session is not authenticated');
+    }
+    const encryptedPayload = await this.security.encryptPaymentData(this.sessionId, {
       to: ethers.getAddress(to),
       amount,
-      chainId: 84532,
-      signedTx
-    };
-    const sessionId = this.sessionId || 'no-session';
-    const envelope = createEnvelope('payment_request', payload, sessionId, '0', '');
+      chainId,
+      metadata: {
+        type: 'signed_transaction',
+        from: ethers.getAddress(from),
+        chainId: 84532,
+        signedTx
+      },
+      timestamp: Date.now()
+    });
+    const envelope = createEnvelope('payment_request', encryptedPayload, this.sessionId, encryptedPayload.nonce, encryptedPayload.hmac);
 
     // Send envelope JSON via BLE, chunking if large
     const json = JSON.stringify(envelope);
