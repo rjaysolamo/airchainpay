@@ -169,16 +169,6 @@ export class BLETransport {
     expectedHash: string,
     signedTx: string
   ): Promise<{ type: string; transactionHash?: string; confirmed?: boolean; message?: string }> {
-    const listener = await this.bluetoothManager.listenForData(
-      device.id,
-      AIRCHAINPAY_SERVICE_UUID,
-      AIRCHAINPAY_CHARACTERISTIC_UUID,
-      (data) => {
-        void data;
-      }
-    );
-    listener.remove();
-
     return new Promise((resolve, reject) => {
       let settled = false;
       let subscription: { remove: () => void } | null = null;
