@@ -25,6 +25,23 @@ interface ReceiverMetadata {
   chainId: 'base_sepolia';
 }
 
+interface BLEChunkFrame {
+  t?: string;
+  id?: string;
+  i?: number;
+  n?: number;
+  d?: string;
+}
+
+function parseChunkFrame(raw: string): BLEChunkFrame | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === 'object' && value !== null ? value as BLEChunkFrame : null;
+  } catch {
+    return null;
+  }
+}
+
 export class BLEReceiverService {
   private static instance: BLEReceiverService | null = null;
   private module = NativeModules.AirChainPayGattServer as GattServerModule | undefined;
@@ -83,16 +100,10 @@ export class BLEReceiverService {
     try {
       const wire = Buffer.from(event.payloadBase64, 'base64').toString('utf8');
       let decoded = wire;
-      let frame: { t?: string; id?: string; i?: number; n?: number; d?: string } | null = null;
-      try {
-        frame = JSON.parse(wire) as typeof frame;
-      } catch {
+      let frame = parseChunkFrame(wire);
+      if (!frame) {
         decoded = Buffer.from(wire, 'base64').toString('utf8');
-        try {
-          frame = JSON.parse(decoded) as typeof frame;
-        } catch {
-          frame = null;
-        }
+        frame = parseChunkFrame(decoded);
       }
       if (frame?.t === 'end') return;
       if (frame?.t === 'chunk') {
