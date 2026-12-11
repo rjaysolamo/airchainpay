@@ -34,7 +34,7 @@ export default function BLEPaymentScreen() {
   const [paymentForm, setPaymentForm] = useState({
     walletAddress: '',
     amount: '',
-    token: 'USDC' as SupportedToken,
+    token: 'ETH' as SupportedToken,
     chainId: 'base_sepolia'
   });
 
@@ -178,7 +178,7 @@ export default function BLEPaymentScreen() {
         hash: result.transactionHash || '',
         device: selectedDevice.device,
         amount: selectedDevice.paymentData?.amount || '',
-        token: selectedDevice.paymentData?.token || 'USDC',
+        token: selectedDevice.paymentData?.token || 'ETH',
         timestamp: Date.now(),
         chainId: selectedDevice.paymentData?.chainId || 'base_sepolia'
       });
