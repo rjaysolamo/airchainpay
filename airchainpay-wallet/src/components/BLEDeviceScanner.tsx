@@ -215,7 +215,7 @@ export default function BLEDeviceScanner({
       logger.error('[BLE Scanner] ❌ Scan start failed:', {
         error: errorMessage,
         errorType: error instanceof Error ? error.constructor.name : typeof error,
-        scanState: { isScanning, devices: devices.length }
+        scanState: { isScanning }
       });
       setScanError(`Failed to start scanning: ${errorMessage}`);
       setIsScanning(false);
