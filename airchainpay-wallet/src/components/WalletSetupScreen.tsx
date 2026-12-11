@@ -43,7 +43,6 @@ export default function WalletSetupScreen({
   const [hasWalletButNotAuthenticated, setHasWalletButNotAuthenticated] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   
   // Theme context
   const { colorScheme } = useThemeContext();
