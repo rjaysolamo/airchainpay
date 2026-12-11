@@ -56,8 +56,6 @@ export class PasswordMigration {
     errors: string[];
   }> {
     const errors: string[] = [];
-    let migratedCount = 0;
-
     try {
       logger.info('[PasswordMigration] Starting password migration');
 
