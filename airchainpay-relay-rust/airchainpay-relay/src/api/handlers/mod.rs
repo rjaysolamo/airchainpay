@@ -1,7 +1,7 @@
 pub mod transaction;
 pub use transaction::{
-    cleanup_backups, clear_audit_events, component_health, contract_health_check, create_backup,
-    delete_backup, detailed_contract_health_check, detailed_health, export_audit_events,
+    cleanup_backups, clear_audit_events, component_health, create_backup,
+    delete_backup, detailed_health, export_audit_events,
     export_configuration, get_audit_events, get_audit_stats, get_backup_info, get_backup_stats,
     get_circuit_breaker_status, get_configuration, get_configuration_summary, get_critical_events,
     get_devices, get_error_statistics, get_error_summary, get_events_by_device, get_events_by_user,
