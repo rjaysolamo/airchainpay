@@ -98,7 +98,7 @@ export class BLEReceiverService {
           frame.n! > 64 ||
           frame.i! < 0 ||
           frame.i! >= frame.n! ||
-          frame.d.length > 80
+          frame.d.length > 60
         ) {
           throw new Error('Invalid BLE transaction frame');
         }
