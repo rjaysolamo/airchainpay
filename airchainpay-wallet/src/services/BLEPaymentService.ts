@@ -431,10 +431,9 @@ export class BLEPaymentService {
         return false;
       }
       
-      // Check decimal places based on token
-        const decimalPlaces = (amount.split('.')[1] || '').length;
-      
-      return decimalPlaces <= tokenConfig.decimals;
+      // Native ETH supports up to 18 decimal places.
+      const decimalPlaces = (amount.split('.')[1] || '').length;
+      return decimalPlaces <= SUPPORTED_TOKENS[token].decimals;
     } catch {
       return false;
     }
