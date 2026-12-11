@@ -87,6 +87,7 @@ export class BLEReceiverService {
           frame = null;
         }
       }
+      if (frame?.t === 'end') return;
       if (frame?.t === 'chunk') {
         if (
           typeof frame.id !== 'string' ||
