@@ -567,8 +567,6 @@ export class MultiChainWalletManager {
       }
 
       if (isEthersWallet(wallet)) {
-        const connectedWallet = wallet.connect(provider);
-        
         // Try to get balance, but handle offline scenario gracefully
         let balance = '0';
         try {
