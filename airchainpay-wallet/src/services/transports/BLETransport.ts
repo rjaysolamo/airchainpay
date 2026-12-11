@@ -84,18 +84,37 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       // Step 2: Connect to device (if not already connected)
       await this.connectToDevice(device);
       
-      // Step 3: Send payment data
-      await this.sendPaymentData(device, txData);
-      
-      // Step 4: Listen for transaction hash and confirmation
-      const transactionResult = await this.waitForTransactionConfirmation(device);
-      if (!this.expectedTransactionHash || transactionResult.transactionHash.toLowerCase() !== this.expectedTransactionHash.toLowerCase()) {
-        throw new Error('Receiver confirmation does not match the transaction signed by this wallet');
-      }
-      await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
+      // Subscribe before writing: a fast receiver may respond immediately.
+      const confirmation = await this.subscribeForEnvelope(
+        device,
+        (env) => env.type === 'transaction_confirmation',
+        'Transaction confirmation timeout'
+      );
+      const advertising = await this.subscribeForEnvelope(
+        device,
+        (env) => env.type === 'advertiser_confirmation',
+        'Advertiser confirmation timeout'
+      );
 
-      // Step 5: Wait for advertiser to start advertising (receipt confirmation)
-      const advertisingResult = await this.waitForAdvertiserConfirmation(device);
+      let transactionResult: { transactionHash: string; paymentConfirmed: boolean };
+      let advertisingResult: { advertiserAdvertising: boolean };
+      try {
+        await this.sendPaymentData(device, txData);
+        const payload = await confirmation.wait;
+        transactionResult = {
+          transactionHash: payload?.transactionHash || '',
+          paymentConfirmed: payload?.confirmed === true
+        };
+        if (!this.expectedTransactionHash || transactionResult.transactionHash.toLowerCase() !== this.expectedTransactionHash.toLowerCase()) {
+          throw new Error('Receiver confirmation does not match the transaction signed by this wallet');
+        }
+        await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
+        const advertiserPayload = await advertising.wait;
+        advertisingResult = { advertiserAdvertising: advertiserPayload?.advertising === true };
+      } finally {
+        confirmation.cancel();
+        advertising.cancel();
+      }
       
       logger.info('[BLETransport] Complete BLE payment flow finished', {
         deviceId: device.id,
@@ -170,55 +189,81 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     try {
       const init = await this.security.initiateKeyExchange(device.id);
       const initEnvelope = createEnvelope('payment_request', init, init.sessionId, '0', '');
-      // Send key exchange init over same channel
-      await this.bluetoothManager.sendDataToDevice(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        JSON.stringify(initEnvelope)
+      const pendingResponse = await this.subscribeForEnvelope(
+        device,
+        (env) => env.type === 'payment_request' && env.payload?.type === 'key_exchange_response',
+        'Key exchange response timeout'
       );
 
-      // Wait for response
-      const response = await new Promise<any>(async (resolve, reject) => {
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error('Key exchange response timeout'));
-        }, 30000);
-        const sub = await this.bluetoothManager.listenForData(
+      try {
+        await this.bluetoothManager.sendDataToDevice(
           device.id,
           AIRCHAINPAY_SERVICE_UUID,
           AIRCHAINPAY_CHARACTERISTIC_UUID,
-          (data) => {
-            try {
-              const env = parseEnvelope<any>(data);
-              if (env.type === 'payment_request' && env.payload?.type === 'key_exchange_response') {
-                clearTimeout(timeout);
-                cleanup();
-                resolve(env.payload);
-              }
-            } catch {}
-          }
+          JSON.stringify(initEnvelope)
         );
-        const cleanup = () => { try { sub.remove(); } catch {} };
-      });
+        const response = await pendingResponse.wait;
+        const confirm = await this.security.processKeyExchangeResponse(response);
+        const confirmEnvelope = createEnvelope('payment_request', confirm, confirm.sessionId, '0', '');
+        await this.bluetoothManager.sendDataToDevice(
+          device.id,
+          AIRCHAINPAY_SERVICE_UUID,
+          AIRCHAINPAY_CHARACTERISTIC_UUID,
+          JSON.stringify(confirmEnvelope)
+        );
 
-      const confirm = await this.security.processKeyExchangeResponse(response);
-      // Send confirm
-      const confirmEnvelope = createEnvelope('payment_request', confirm, confirm.sessionId, '0', '');
-      await this.bluetoothManager.sendDataToDevice(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        JSON.stringify(confirmEnvelope)
-      );
-
-      await this.security.processKeyExchangeConfirm(confirm);
-      this.sessionId = confirm.sessionId;
-      logger.info('[BLETransport] Key exchange completed', { sessionId: this.sessionId });
+        await this.security.processKeyExchangeConfirm(confirm);
+        this.sessionId = confirm.sessionId;
+        logger.info('[BLETransport] Key exchange completed', { sessionId: this.sessionId });
+      } finally {
+        pendingResponse.cancel();
+      }
     } catch (error) {
       this.sessionId = null;
       throw new Error(`BLE secure key exchange failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  private async subscribeForEnvelope(
+    device: Device,
+    matches: (envelope: ReturnType<typeof parseEnvelope<any>>) => boolean,
+    timeoutMessage: string
+  ): Promise<{ wait: Promise<any>; cancel: () => void }> {
+    let resolveResponse: (payload: any) => void = () => {};
+    let rejectResponse: (error: Error) => void = () => {};
+    let timeout: ReturnType<typeof setTimeout> | null = null;
+
+    const wait = new Promise<any>((resolve, reject) => {
+      resolveResponse = resolve;
+      rejectResponse = reject;
+    });
+
+    const listener = await this.bluetoothManager.listenForData(
+      device.id,
+      AIRCHAINPAY_SERVICE_UUID,
+      AIRCHAINPAY_CHARACTERISTIC_UUID,
+      (data) => {
+        try {
+          const envelope = parseEnvelope<any>(data);
+          if (matches(envelope)) {
+            resolveResponse(envelope.payload);
+          }
+        } catch {
+          // Ignore unrelated or malformed messages on the shared BLE channel.
+        }
+      }
+    );
+
+    timeout = setTimeout(() => rejectResponse(new Error(timeoutMessage)), 30000);
+    const cancel = () => {
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
+      listener.remove();
+    };
+
+    return { wait: wait.finally(cancel), cancel };
   }
 
   /**
@@ -352,85 +397,6 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     if (!receipt || receipt.status !== 1) {
       throw new Error('Base Sepolia transaction is not successfully confirmed');
     }
-  }
-
-  /**
-   * Step 4: Listen for transaction hash and confirmation
-   */
-  private async waitForTransactionConfirmation(device: Device): Promise<{ transactionHash: string; paymentConfirmed: boolean }> {
-    logger.info('[BLETransport] Waiting for transaction confirmation');
-    
-    return new Promise<{ transactionHash: string; paymentConfirmed: boolean }>(async (resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error('Transaction confirmation timeout'));
-      }, 30000); // 30 second timeout
-
-      const listen = (this.bluetoothManager as any).listenForChunks || this.bluetoothManager.listenForData.bind(this.bluetoothManager);
-      const listener = await listen(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        (data: string) => {
-          try {
-            const env = parseEnvelope<any>(data);
-            if (env.type === 'transaction_confirmation') {
-              clearTimeout(timeout);
-              cleanup();
-              resolve({
-                transactionHash: env.payload?.transactionHash || '',
-                paymentConfirmed: env.payload?.confirmed === true
-              });
-            }
-          } catch (error) {
-            logger.warn('[BLETransport] Error parsing transaction confirmation:', error);
-            this.monitor.recordErrorMetrics(this.sessionId || 'no-session', error as Error, { type: 'transaction_confirmation' });
-          }
-        }
-      );
-
-      const cleanup = () => {
-        try { listener.remove(); } catch {}
-      };
-    });
-  }
-
-  /**
-   * Step 5: Wait for advertiser to start advertising (receipt confirmation)
-   */
-  private async waitForAdvertiserConfirmation(device: Device): Promise<{ advertiserAdvertising: boolean }> {
-    logger.info('[BLETransport] Waiting for advertiser confirmation');
-    
-    return new Promise<{ advertiserAdvertising: boolean }>(async (resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error('Advertiser confirmation timeout'));
-      }, 30000); // 30 second timeout
-
-      const listener = await this.bluetoothManager.listenForData(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        (data: string) => {
-          try {
-            const env = parseEnvelope<any>(data);
-            if (env.type === 'advertiser_confirmation') {
-              clearTimeout(timeout);
-              cleanup();
-              resolve({
-                advertiserAdvertising: env.payload?.advertising === true
-              });
-            }
-          } catch (error) {
-            logger.warn('[BLETransport] Error parsing advertiser confirmation:', error);
-          }
-        }
-      );
-
-      const cleanup = () => {
-        try { listener.remove(); } catch {}
-      };
-    });
   }
 
   /**
