@@ -136,7 +136,7 @@ export class SecureStorageService {
           if (credentials && credentials.password) {
             existingData = JSON.parse(credentials.password) as Record<string, string>;
           }
-        } catch (parseError) {
+        } catch {
           // If existing data is not JSON, start fresh
           logger.warn('[SecureStorage] Existing keychain data is not JSON, starting fresh');
         }
