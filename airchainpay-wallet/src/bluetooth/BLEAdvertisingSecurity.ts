@@ -277,19 +277,13 @@ export class BLEAdvertisingSecurity {
    * Format secure amount for display
    */
   formatSecureAmount(amount: string, token: SupportedToken): string {
-    const tokenConfig = SUPPORTED_TOKENS[token];
     const num = parseFloat(amount);
     
     if (isNaN(num)) {
       return '0';
     }
     
-    // Format based on token decimals
-    if (tokenConfig.decimals === 6) {
-      return num.toFixed(6).replace(/\.?0+$/, '');
-    } else {
-      return num.toFixed(4).replace(/\.?0+$/, '');
-    }
+    return num.toFixed(4).replace(/\.?0+$/, '');
   }
 
   /**
