@@ -277,8 +277,6 @@ async fn main() -> std::io::Result<()> {
             .service(health_alerts)
             .service(resolve_alert)
             .service(health_metrics)
-            .service(contract_health_check)
-            .service(detailed_contract_health_check)
             // API endpoints with custom middleware
             .service(
                 web::scope("/api")
