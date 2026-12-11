@@ -20,9 +20,15 @@ async fn main() -> anyhow::Result<()> {
             for (chain_id, chain_config) in &config.supported_chains {
                 let is_valid = Config::is_valid_hex_address(&chain_config.contract_address);
                 if is_valid {
-                    println!("   ✅ Chain {} ({}): {}", chain_id, chain_config.name, chain_config.contract_address);
+                    println!(
+                        "   ✅ Chain {} ({}): {}",
+                        chain_id, chain_config.name, chain_config.contract_address
+                    );
                 } else {
-                    println!("   ❌ Chain {} ({}): {} - INVALID", chain_id, chain_config.name, chain_config.contract_address);
+                    println!(
+                        "   ❌ Chain {} ({}): {} - INVALID",
+                        chain_id, chain_config.name, chain_config.contract_address
+                    );
                     all_valid = false;
                 }
             }
@@ -61,7 +67,10 @@ async fn main() -> anyhow::Result<()> {
             Ok(domain) => println!("   ✅ EIP-712 domain: {:?}", domain),
             Err(e) => println!("   ❌ EIP-712 domain failed: {}", e),
         }
-        match blockchain_manager.get_token_payment_typehash(*chain_id).await {
+        match blockchain_manager
+            .get_token_payment_typehash(*chain_id)
+            .await
+        {
             Ok(typehash) => println!("   ✅ Token payment typehash: 0x{:x}", typehash),
             Err(e) => println!("   ❌ Token payment typehash failed: {}", e),
         }
@@ -78,22 +87,31 @@ async fn main() -> anyhow::Result<()> {
     let test_signature = Bytes::from(vec![0u8; 65]);
 
     for (chain_id, chain_config) in &config.supported_chains {
-        println!("🔗 Testing transaction submission for Chain {} ({})", chain_id, chain_config.name);
-        match blockchain_manager.execute_meta_transaction(
-            airchainpay_relay::infrastructure::blockchain::manager::MetaTransactionParams {
-                chain_id: *chain_id,
-                from: test_from,
-                to: test_to,
-                amount: test_amount,
-                payment_reference: test_payment_ref.clone(),
-                deadline: test_deadline,
-                signature: test_signature.clone(),
-            },
-        ).await {
+        println!(
+            "🔗 Testing transaction submission for Chain {} ({})",
+            chain_id, chain_config.name
+        );
+        match blockchain_manager
+            .execute_meta_transaction(
+                airchainpay_relay::infrastructure::blockchain::manager::MetaTransactionParams {
+                    chain_id: *chain_id,
+                    from: test_from,
+                    to: test_to,
+                    amount: test_amount,
+                    payment_reference: test_payment_ref.clone(),
+                    deadline: test_deadline,
+                    signature: test_signature.clone(),
+                },
+            )
+            .await
+        {
             Ok(tx_hash) => println!("   ✅ Meta-transaction executed: 0x{:x}", tx_hash),
             Err(e) => println!("   ❌ Meta-transaction failed (expected): {}", e),
         }
-        match blockchain_manager.process_native_payment(*chain_id, test_to, test_payment_ref.clone(), test_amount).await {
+        match blockchain_manager
+            .process_native_payment(*chain_id, test_to, test_payment_ref.clone(), test_amount)
+            .await
+        {
             Ok(tx_hash) => println!("   ✅ Native payment processed: 0x{:x}", tx_hash),
             Err(e) => println!("   ❌ Native payment failed (expected): {}", e),
         }
@@ -125,7 +143,10 @@ async fn main() -> anyhow::Result<()> {
                 false
             }
         };
-        let _token_supported = match blockchain_manager.is_token_supported(*chain_id, test_from).await {
+        let _token_supported = match blockchain_manager
+            .is_token_supported(*chain_id, test_from)
+            .await
+        {
             Ok(supported) => {
                 println!("   ✅ Token support check: {}", supported);
                 supported
@@ -142,7 +163,11 @@ async fn main() -> anyhow::Result<()> {
         } else {
             "unhealthy"
         };
-        chain_status.push((chain_id, chain_config.name.clone(), overall_status.to_string()));
+        chain_status.push((
+            chain_id,
+            chain_config.name.clone(),
+            overall_status.to_string(),
+        ));
         println!("   📊 Overall status: {}", overall_status);
     }
 
@@ -150,11 +175,17 @@ async fn main() -> anyhow::Result<()> {
     for (chain_id, name, status) in &chain_status {
         println!("   {} ({}): {}", chain_id, name, status);
     }
-    let healthy_chains = chain_status.iter().filter(|(_, _, status)| status == "healthy").count();
+    let healthy_chains = chain_status
+        .iter()
+        .filter(|(_, _, status)| status == "healthy")
+        .count();
     let total_chains = chain_status.len();
     println!("   Total chains: {}", total_chains);
     println!("   Healthy chains: {}", healthy_chains);
-    println!("   Health percentage: {:.1}%", (healthy_chains as f64 / total_chains as f64) * 100.0);
+    println!(
+        "   Health percentage: {:.1}%",
+        (healthy_chains as f64 / total_chains as f64) * 100.0
+    );
 
     println!("\n📋 Test 5: Integration Test");
     println!("----------------------------");
@@ -180,7 +211,9 @@ async fn test_integration_flow() -> anyhow::Result<()> {
 
     if let Some((chain_id, _)) = config.supported_chains.iter().next() {
         let test_address = Address::from_str("0x1234567890123456789012345678901234567890")?;
-        let nonce = blockchain_manager.get_nonce(*chain_id, test_address).await?;
+        let nonce = blockchain_manager
+            .get_nonce(*chain_id, test_address)
+            .await?;
         println!("   ✅ Nonce for test address: {}", nonce);
         let typehash = blockchain_manager.get_payment_typehash(*chain_id).await?;
         println!("   ✅ Payment typehash: 0x{:x}", typehash);
