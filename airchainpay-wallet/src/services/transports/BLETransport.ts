@@ -435,6 +435,10 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     }
 
     const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
+    const network = await provider.getNetwork();
+    if (network.chainId !== 84532n) {
+      throw new Error('Configured RPC endpoint is not Base Sepolia');
+    }
     const transaction = await provider.getTransaction(transactionHash);
     if (!transaction) {
       throw new Error('Transaction not found on Base Sepolia');
@@ -450,7 +454,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     }
 
     const receipt = await provider.getTransactionReceipt(transactionHash);
-    if (!receipt || receipt.status !== 1 || receipt.chainId !== 84532n) {
+    if (!receipt || receipt.status !== 1) {
       throw new Error('Base Sepolia transaction is not successfully confirmed');
     }
   }
