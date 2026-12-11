@@ -185,7 +185,6 @@ export class PasswordHasher {
     }
     if (maxExclusive <= 256) {
       const limit = 256 - (256 % maxExclusive);
-      // eslint-disable-next-line no-constant-condition
       while (true) {
         const b = this.getRandomBytes(1)[0];
         if (b < limit) {
@@ -194,7 +193,6 @@ export class PasswordHasher {
       }
     }
     const limit = 65536 - (65536 % maxExclusive);
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       const b = this.getRandomBytes(2);
       const v = (b[0] << 8) | b[1];
