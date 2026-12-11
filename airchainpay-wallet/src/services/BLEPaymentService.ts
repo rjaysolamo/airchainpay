@@ -432,8 +432,7 @@ export class BLEPaymentService {
       }
       
       // Check decimal places based on token
-      const tokenConfig = SUPPORTED_TOKENS[token];
-      const decimalPlaces = (amount.split('.')[1] || '').length;
+        const decimalPlaces = (amount.split('.')[1] || '').length;
       
       return decimalPlaces <= tokenConfig.decimals;
     } catch {
@@ -466,12 +465,7 @@ export class BLEPaymentService {
       return '0';
     }
     
-    // Format based on token decimals
-    if (tokenConfig.decimals === 6) {
-      return num.toFixed(6).replace(/\.?0+$/, ''); // Remove trailing zeros for 6 decimals
-    } else {
-      return num.toFixed(4).replace(/\.?0+$/, ''); // Remove trailing zeros for 18 decimals
-    }
+    return num.toFixed(4).replace(/\.?0+$/, ''); // Native ETH display precision
   }
 
   /**
