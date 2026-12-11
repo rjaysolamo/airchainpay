@@ -94,6 +94,11 @@ export class BLEReceiverService {
         return null;
       }
 
+      if (env.payload && env.payload.type === 'signed_transaction') {
+        await this.broadcastSignedBaseSepoliaTransfer(deviceId, env.payload);
+        return null;
+      }
+
       if (env.payload && env.payload.type === 'encrypted_payment') {
         // Validate session/HMAC/nonce and decrypt
         const decrypted = await this.security.decryptPaymentData(env.payload);
@@ -135,6 +140,79 @@ export class BLEReceiverService {
       logger.error('[BLEReceiverService] Error deserializing BLE payment request', error);
       return null;
     }
+  }
+
+  /**
+   * Validate and broadcast the exact sender-signed native ETH transaction.
+   * The receiver does not sign or fund the sender's payment.
+   */
+  private async broadcastSignedBaseSepoliaTransfer(
+    deviceId: string,
+    payload: { from: string; to: string; amount: string; chainId: number; signedTx: string }
+  ): Promise<void> {
+    if (
+      payload.chainId !== 84532 ||
+      !ethers.isAddress(payload.from) ||
+      !ethers.isAddress(payload.to) ||
+      typeof payload.amount !== 'string' ||
+      !Number.isFinite(Number(payload.amount)) ||
+      Number(payload.amount) <= 0 ||
+      typeof payload.signedTx !== 'string' ||
+      !payload.signedTx.startsWith('0x')
+    ) {
+      throw new Error('Invalid signed Base Sepolia transaction payload');
+    }
+
+    const transaction = ethers.Transaction.from(payload.signedTx);
+    if (
+      !transaction.isSigned() ||
+      transaction.chainId !== 84532n ||
+      !transaction.from ||
+      ethers.getAddress(transaction.from) !== ethers.getAddress(payload.from) ||
+      !transaction.to ||
+      ethers.getAddress(transaction.to) !== ethers.getAddress(payload.to) ||
+      transaction.value !== ethers.parseEther(payload.amount) ||
+      transaction.data !== '0x'
+    ) {
+      throw new Error('Signed transaction does not match the requested native ETH transfer');
+    }
+
+    const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
+    const network = await provider.getNetwork();
+    if (network.chainId !== 84532n) {
+      throw new Error('Configured RPC endpoint is not Base Sepolia');
+    }
+
+    const response = await provider.broadcastTransaction(payload.signedTx);
+    if (response.hash !== transaction.hash) {
+      throw new Error('Broadcast transaction hash does not match the signed transaction');
+    }
+    const receipt = await response.wait();
+    if (!receipt || receipt.status !== 1) {
+      throw new Error('Base Sepolia transaction failed or was not confirmed');
+    }
+
+    const confirmation = createEnvelope(
+      'transaction_confirmation',
+      { transactionHash: response.hash, confirmed: true },
+      'no-session',
+      '0',
+      ''
+    );
+    await this.bleManager.sendDataToDevice(
+      deviceId,
+      AIRCHAINPAY_SERVICE_UUID,
+      AIRCHAINPAY_CHARACTERISTIC_UUID,
+      JSON.stringify(confirmation)
+    );
+
+    const advertiser = createEnvelope('advertiser_confirmation', { advertising: true }, 'no-session', '0', '');
+    await this.bleManager.sendDataToDevice(
+      deviceId,
+      AIRCHAINPAY_SERVICE_UUID,
+      AIRCHAINPAY_CHARACTERISTIC_UUID,
+      JSON.stringify(advertiser)
+    );
   }
 
   /**
