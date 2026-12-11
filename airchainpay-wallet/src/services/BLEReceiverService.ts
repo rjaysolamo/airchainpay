@@ -54,7 +54,7 @@ export class BLEReceiverService {
     this.subscription = emitter.addListener('AirChainPayGattWrite', (event: GattWriteEvent) => {
       void this.handleWrite(event, metadata);
     });
-    const deviceName = \`AirChainPay_\${ethers.getAddress(metadata.walletAddress)}_ETH\`;
+    const deviceName = 'AirChainPay';
     await this.module.startServer(deviceName, JSON.stringify(metadata));
     this.isRunning = true;
     logger.info('[BLE Receiver] GATT server and connectable advertisement started');
@@ -102,7 +102,7 @@ export class BLEReceiverService {
         ) {
           throw new Error('Invalid BLE transaction frame');
         }
-        const key = \`\${event.deviceAddress}:\${frame.id}\`;
+        const key = `${event.deviceAddress}:${frame.id}`;
         let pending = this.chunks.get(key);
         if (!pending || Date.now() - pending.createdAt > 120_000 || pending.total !== frame.n) {
           pending = { total: frame.n!, parts: new Map<number, string>(), createdAt: Date.now() };
