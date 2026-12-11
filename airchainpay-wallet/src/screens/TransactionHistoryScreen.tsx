@@ -14,9 +14,8 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAllTransactions, TxRow } from '../services/TxQueue';
+import { getAllTransactions } from '../services/TxQueue';
 import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
-import { TokenWalletManager } from '../wallet/TokenWalletManager';
 import { logger } from '../utils/Logger';
 import { SUPPORTED_CHAINS, DEFAULT_CHAIN_ID } from '../constants/AppConfig';
 import { getChainColor } from '../../constants/Colors';
@@ -40,19 +39,9 @@ export default function TransactionHistoryScreen() {
   useFocusEffect(
     useCallback(() => {
       loadTransactions();
-      loadWalletAddress();
     }, [selectedChain])
   );
 
-  const loadWalletAddress = async () => {
-    try {
-      const walletInfo = await MultiChainWalletManager.getInstance().getWalletInfo(selectedChain);
-      const address = walletInfo.address;
-      // setWalletAddress(address); // This line was removed as per the edit hint
-    } catch (error) {
-      logger.error('Failed to load wallet in history screen:', error);
-    }
-  };
 
   const loadTransactions = async () => {
     setLoading(true);
@@ -60,56 +49,26 @@ export default function TransactionHistoryScreen() {
       // Get pending transactions from queue
       const queuedTxs = await getAllTransactions();
       
-      // Get completed transactions from token history
-      const tokenManager = new TokenWalletManager();
-      const address = (await MultiChainWalletManager.getInstance().getWalletInfo(selectedChain)).address;
-      
-      // For now, only use queued transactions since getTokenTransactionHistory doesn't exist
-      const tokenTxs: Transaction[] = [];
-
-      // Convert queued transactions to common format
-      const formattedQueuedTxs: Transaction[] = queuedTxs.map((tx: TxRow) => {
-        try {
-          // Handle new transaction format with transport and metadata
-          const transport = tx.transport || 'unknown';
-          const metadata = tx.metadata || {};
-          
-          return {
-            id: tx.id.toString(),
-            hash: tx.hash || '',
-            type: 'send', // Queued transactions are always sends
-            amount: tx.amount || '0',
-            token: metadata.token?.symbol || 'ETH',
-            status: tx.status as 'pending' | 'confirmed' | 'failed',
-            timestamp: tx.timestamp || new Date().toISOString(),
-            chainId: tx.chainId || selectedChain,
-            to: tx.to || '',
-            from: '', // Will be filled from wallet address
-            transport: transport,
-            metadata: metadata
-          };
-        } catch (e) {
-          logger.error('Error parsing queued transaction:', e);
-          return null;
-        }
-      }).filter(tx => tx !== null) as Transaction[];
-
-      // Convert token transactions to common format
-      const formattedTokenTxs: Transaction[] = tokenTxs.map((tx: Transaction) => ({
-        id: tx.hash,
-        hash: tx.hash,
-        type: tx.from.toLowerCase() === address.toLowerCase() ? 'send' : 'receive',
-        amount: tx.amount,
-        token: tx.token,
+      // This proof of concept records native ETH transfers only.
+      const allTxs: Transaction[] = queuedTxs.map((tx) => ({
+        id: tx.id,
+        hash: typeof tx.hash === 'string' ? tx.hash : '',
+        type: 'send',
+        amount: tx.amount || '0',
+        token: {
+          address: '0x0000000000000000000000000000000000000000',
+          symbol: 'ETH',
+          decimals: 18,
+          isNative: true
+        },
         status: tx.status,
-        timestamp: new Date(tx.timestamp).toISOString(),
-        chainId: tx.chainId,
-        to: tx.to,
-        from: tx.from
+        timestamp: tx.timestamp,
+        chainId: tx.chainId || selectedChain,
+        to: tx.to || '',
+        from: tx.from || '',
+        transport: tx.transport,
+        metadata: tx.metadata
       }));
-
-      // Combine and sort all transactions
-      const allTxs = [...formattedQueuedTxs, ...formattedTokenTxs];
       const sortedTxs = allTxs.sort((a, b) => 
         new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
       );
@@ -154,12 +113,12 @@ export default function TransactionHistoryScreen() {
     const details = [
       `Status: ${tx.status}`,
       `Type: ${tx.type}`,
-      `Amount: ${tx.amount} ${tx.token}`,
+      `Amount: ${tx.amount} ${tx.token?.symbol || 'ETH'}`,
       `Chain: ${SUPPORTED_CHAINS[tx.chainId]?.name || tx.chainId}`,
       transportInfo,
       merchantInfo,
       locationInfo,
-      `From: ${formatAddress(tx.from)}`,
+      `From: ${formatAddress(tx.from || '')}`,
       `To: ${formatAddress(tx.to)}`,
       `Hash: ${formatAddress(tx.hash)}`,
       `Time: ${new Date(tx.timestamp).toLocaleString()}`
@@ -225,7 +184,7 @@ export default function TransactionHistoryScreen() {
           <View style={styles.txInfo}>
             <View style={styles.txTopRow}>
               <Text style={[styles.txAmount, { color: String(textColor) }]}>
-                {item.type === 'send' ? '-' : '+'}{item.amount} {item.token}
+                {item.type === 'send' ? '-' : '+'}{item.amount} {item.token?.symbol || 'ETH'}
               </Text>
               <View style={[styles.statusBadge, { backgroundColor: statusColor + '20' }]}>
                 <Text style={[styles.statusText, { color: statusColor }]}>
