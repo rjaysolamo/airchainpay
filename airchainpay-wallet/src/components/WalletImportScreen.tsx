@@ -59,7 +59,7 @@ export default function WalletImportScreen() {
       // Try to create a wallet with the key
       new ethers.Wallet(key);
       return null;
-    } catch (error) {
+    } catch {
       return 'Invalid private key format';
     }
   };
@@ -84,7 +84,7 @@ export default function WalletImportScreen() {
     // Verify checksum
     try {
       ethers.Wallet.fromPhrase(phrase);
-    } catch (error) {
+    } catch {
       return 'Invalid seed phrase checksum';
     }
 

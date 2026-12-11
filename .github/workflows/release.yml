@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag, for example v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify mobile wallet
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: airchainpay-wallet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: airchainpay-wallet/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --runInBand
+
+  build:
+    name: Build Android APK
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: airchainpay-wallet/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install mobile dependencies
+        working-directory: airchainpay-wallet
+        run: npm ci
+      - name: Generate temporary Android debug keystore
+        working-directory: airchainpay-wallet
+        run: >-
+          keytool -genkeypair -v -storetype JKS
+          -keystore android/app/debug.keystore
+          -storepass android -keypass android
+          -alias androiddebugkey -keyalg RSA -keysize 2048
+          -validity 10000
+          -dname "CN=Android Debug,O=Android,C=US"
+      - name: Assemble Android debug APK
+        working-directory: airchainpay-wallet
+        run: cd android && ./gradlew :app:assembleDebug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: airchainpay-android-${{ github.ref_name }}
+          path: airchainpay-wallet/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish GitHub release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download installable APK
+        uses: actions/download-artifact@v4
+        with:
+          name: airchainpay-android-${{ github.ref_name }}
+          path: dist
+      - name: Create release with installable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            dist/app-debug.apk \
+            --target "$GITHUB_SHA" \
+            --title "AirChainPay $TAG" \
+            --generate-notes

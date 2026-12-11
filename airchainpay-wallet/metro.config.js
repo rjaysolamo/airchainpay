@@ -20,14 +20,12 @@ module.exports = {
       '@adraffy/ens-normalize': path.resolve(__dirname, 'node_modules/@adraffy/ens-normalize'),
       '@noble/hashes': path.resolve(__dirname, 'node_modules/@noble/hashes'),
       'use-latest-callback': path.resolve(__dirname, 'node_modules/use-latest-callback'),
-      'superstruct': path.resolve(__dirname, 'src/shims/superstruct.js'),
       'buffer': path.resolve(__dirname, 'node_modules/buffer'),
       'stream': path.resolve(__dirname, 'node_modules/stream-browserify'),
       'assert': path.resolve(__dirname, 'node_modules/assert'),
       'url': path.resolve(__dirname, 'node_modules/url'),
       'events': path.resolve(__dirname, 'node_modules/events'),
       'ws': path.resolve(__dirname, 'src/shims/websocket.js'),
-      'rpc-websockets': path.resolve(__dirname, 'src/shims/rpc-websockets.js'),
       'crypto': path.resolve(__dirname, 'src/shims/crypto.js'),
       // Add BLE module fallbacks - point to actual module
       'react-native-ble-advertiser': path.resolve(__dirname, 'node_modules/tp-rn-ble-advertiser'),
@@ -44,9 +42,7 @@ module.exports = {
     alias: {
       '@adraffy/ens-normalize': path.resolve(__dirname, 'node_modules/@adraffy/ens-normalize'),
       '@noble/hashes/crypto': path.resolve(__dirname, 'node_modules/@noble/hashes/crypto'),
-      'superstruct': path.resolve(__dirname, 'src/shims/superstruct.js'),
       'ws': path.resolve(__dirname, 'src/shims/websocket.js'),
-      'rpc-websockets': path.resolve(__dirname, 'src/shims/rpc-websockets.js'),
       'crypto': path.resolve(__dirname, 'src/shims/crypto.js'),
       // Add BLE module aliases
       'react-native-ble-advertiser': path.resolve(__dirname, 'node_modules/tp-rn-ble-advertiser'),
@@ -69,14 +65,6 @@ module.exports = {
       if (moduleName === '1827' || moduleName === '1828' || moduleName === '1829') {
         return {
           filePath: path.resolve(__dirname, 'node_modules/tp-rn-ble-advertiser'),
-          type: 'sourceFile'
-        };
-      }
-      
-      // Force rpc-websockets to resolve to our shim
-      if (moduleName === 'rpc-websockets') {
-        return {
-          filePath: path.resolve(__dirname, 'src/shims/rpc-websockets.js'),
           type: 'sourceFile'
         };
       }

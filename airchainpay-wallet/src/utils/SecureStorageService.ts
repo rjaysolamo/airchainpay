@@ -69,6 +69,7 @@ export class SecureStorageService {
       // Wrap in try-catch to handle any runtime errors
       try {
         const biometryType = await Keychain.getSupportedBiometryType();
+        logger.info('[SecureStorage] Supported biometry:', biometryType ?? 'none');
         
         // Additional check: try to set a test value to verify keychain is working
         // Use a simpler test that doesn't require authentication
@@ -99,11 +100,12 @@ export class SecureStorageService {
           logger.info('[SecureStorage] Keychain test failed, using SecureStore fallback:', testError);
         }
       } catch (keychainError) {
+        logger.info('[SecureStorage] Keychain biometric check unavailable:', keychainError);
         // Keychain is not available on this device/platform
         this.keychainAvailable = false;
         logger.info('[SecureStorage] Keychain not supported on this device, using SecureStore fallback');
       }
-    } catch (error) {
+    } catch {
       this.keychainAvailable = false;
       logger.info('[SecureStorage] Keychain initialization failed, using SecureStore fallback');
     }
@@ -134,7 +136,7 @@ export class SecureStorageService {
           if (credentials && credentials.password) {
             existingData = JSON.parse(credentials.password) as Record<string, string>;
           }
-        } catch (parseError) {
+        } catch {
           // If existing data is not JSON, start fresh
           logger.warn('[SecureStorage] Existing keychain data is not JSON, starting fresh');
         }
@@ -285,18 +287,9 @@ export class SecureStorageService {
   }
 
   /**
-   * Retrieve sensitive data with authentication (for private keys and seed phrases)
-   * @param key - Storage key
-   * @param options - Retrieval options
+   * Retrieve sensitive data from secure storage.
    */
-  async getSensitiveItem(
-    key: string,
-    options: {
-      useBiometrics?: boolean;
-      promptMessage?: string;
-    } = {}
-  ): Promise<string | null> {
-    const { useBiometrics = false, promptMessage = 'Authenticate to access secret' } = options;
+  async getSensitiveItem(key: string): Promise<string | null> {
 
     // Wait for initialization to complete
     await this.waitForInitialization();
@@ -555,7 +548,7 @@ export class SecureStorageService {
       for (const key of keys) {
         try {
           await SecureStore.deleteItemAsync(key);
-        } catch (error) {
+        } catch {
           // Ignore errors for keys that don't exist
         }
       }

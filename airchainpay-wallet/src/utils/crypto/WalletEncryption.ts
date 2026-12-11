@@ -201,7 +201,7 @@ export class WalletEncryption {
         );
         needsMigration = true;
       }
-    } catch (error) {
+    } catch {
       // Wrong password or tampered/corrupt data — count as a failed attempt.
       await this.updatePasswordAttempts(false);
       logger.warn('[WalletEncryption] Credential decryption failed');
@@ -211,7 +211,7 @@ export class WalletEncryption {
     let credentials: string;
     try {
       credentials = this.unwrapCredentials(plaintextWrapper);
-    } catch (error) {
+    } catch {
       await this.updatePasswordAttempts(false);
       throw new Error('Invalid password');
     }
@@ -251,7 +251,7 @@ export class WalletEncryption {
           if (credentials) {
             storedCredentials[type] = credentials;
           }
-        } catch (error) {
+        } catch {
           continue;
         }
       }
@@ -301,7 +301,7 @@ export class WalletEncryption {
           if (credentials) {
             return true;
           }
-        } catch (error) {
+        } catch {
           // 'No stored credentials found' for this type, or a wrong password.
           // retrieveCredentials already records failed attempts where relevant.
           continue;
@@ -309,7 +309,7 @@ export class WalletEncryption {
       }
 
       return false;
-    } catch (error) {
+    } catch {
       return false;
     }
   }

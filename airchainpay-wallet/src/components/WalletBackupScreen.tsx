@@ -16,7 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, getBlueBlackGradient } from '../../constants/Colors';
 import { useThemeContext } from '../../hooks/useThemeContext';
-import { AnimatedCard, AnimatedButton } from '../../components/AnimatedComponents';
+import { AnimatedCard } from '../../components/AnimatedComponents';
 import { PasswordMigration } from '../utils/crypto/PasswordMigration';
 
 interface WalletBackupScreenProps {

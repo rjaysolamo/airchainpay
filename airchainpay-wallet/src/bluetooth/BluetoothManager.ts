@@ -8,12 +8,9 @@ export const AIRCHAINPAY_SERVICE_UUID = '0000abcd-0000-1000-8000-00805f9b34fb';
 export const AIRCHAINPAY_CHARACTERISTIC_UUID = '0000abce-0000-1000-8000-00805f9b34fb';
 export const AIRCHAINPAY_DEVICE_PREFIX = 'AirChainPay';
 
-// Supported tokens for BLE advertising
+// This proof of concept transfers native ETH only.
 export const SUPPORTED_TOKENS = {
-  USDC: { symbol: 'USDC', decimals: 6 },
-  USDT: { symbol: 'USDT', decimals: 6 },
-  ETH: { symbol: 'ETH', decimals: 18 },
-  CORE: { symbol: 'CORE', decimals: 18 }
+  ETH: { symbol: 'ETH', decimals: 18 }
 } as const;
 
 export type SupportedToken = keyof typeof SUPPORTED_TOKENS;
@@ -106,7 +103,7 @@ export class BluetoothManager {
   private advertisingTimeout: NodeJS.Timeout | null = null;
   private isScanning: boolean = false;
   private static readonly CONFIG = {
-    CHUNK_PAYLOAD_SIZE: 160, // bytes of base64 per write
+    CHUNK_PAYLOAD_SIZE: 60, // keeps frames within common 185-byte iOS MTU as well
     LARGE_MESSAGE_THRESHOLD: 4096, // bytes
     CONNECT_TIMEOUT_MS: 10000,
     WRITE_TIMEOUT_MS: 5000,
@@ -373,7 +370,7 @@ export class BluetoothManager {
    * Check if advertising is supported
    */
   isAdvertisingSupported(): boolean {
-    return Platform.OS === 'android' && this.advertiser !== null;
+    return Platform.OS === 'android' && !!NativeModules.AirChainPayGattServer;
   }
 
   /**
@@ -1698,10 +1695,16 @@ export class BluetoothManager {
       
       this.notifyConnectionChange(device.id, ConnectionStatus.CONNECTING);
       // Enforce connect timeout
-      const connectedDevice = await Promise.race([
+      let connectedDevice = await Promise.race([
         device.connect(),
         new Promise<Device>((_, reject) => setTimeout(() => reject(new BluetoothError('Connect timeout', 'CONNECT_TIMEOUT')), BluetoothManager.CONFIG.CONNECT_TIMEOUT_MS))
       ]) as Device;
+      if (Platform.OS === 'android') {
+        connectedDevice = await connectedDevice.requestMTU(247);
+        if ((connectedDevice.mtu || 23) < 247) {
+          throw new BluetoothError('This BLE connection could not negotiate the required 247-byte MTU', 'MTU_TOO_SMALL');
+        }
+      }
       await connectedDevice.discoverAllServicesAndCharacteristics();
       
       this.connectedDevices.set(device.id, {

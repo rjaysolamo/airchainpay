@@ -1,175 +1,47 @@
-![AirChainPay Logo](https://rose-imaginative-lion-87.mypinata.cloud/ipfs/bafybeiby6qp7p7kkey3lrrp5jhbgqg7rw6agpfcnitjepyinke2xhejboa)
-
 # AirChainPay
 
-AirChainPay is a next-generation self-custodial multi-chain mobile wallet and payment platform for seamless, secure, and instant crypto transactions—online and offline. Leveraging blockchain and Bluetooth, it enables payments across multiple networks, even with limited or no internet. Built for interoperability, privacy, and ease of use for merchants and consumers, with users maintaining full control of their private keys and digital assets.
+AirChainPay is a minimal mobile proof of concept for transferring a signed native ETH transaction between two phones over Bluetooth Low Energy (BLE).
 
----
+## Intended transfer flow
 
-## Project Structure
+1. Phone A creates and signs a native ETH transaction locally.
+2. Phone A transfers the signed transaction bytes to Phone B over BLE.
+3. Phone B validates the signed transaction and broadcasts those exact bytes to Base Sepolia.
+4. Phone B returns the transaction hash over BLE.
+5. Phone A checks that the returned hash matches its locally computed hash and verifies a successful on-chain receipt.
 
-- **airchainpay-contracts/** — Core smart contracts (Solidity) for Base Sepolia ,Core Testnet , Lisk Sepolia ,Morph Holesky
-- **airchainpay-relay-rust/** — High-performance Rust relay server for Bluetooth and blockchain transaction processing
-- **airchainpay-wallet-core/** — Secure Rust wallet core handling all cryptographic operations, sensitive data management, and hardware-backed secure storage
-- **airchainpay-wallet/** — React Native mobile wallet app (Expo)
+**Bluetooth is transport, not settlement.** The receiving phone needs internet access to broadcast the transaction, and the payment is only complete after Base Sepolia confirms it.
 
----
+## Current implementation status
 
-## Features
+The Android app now includes a native GATT peripheral server. The receiver accepts framed BLE writes, reads a receiver payment quote, validates the signed native-ETH transaction, broadcasts the exact signed bytes to Base Sepolia, and notifies the sender after a successful receipt. The sender independently verifies the transaction and receipt. This implementation has not yet been verified on two physical devices; do not treat the POC as proven until that device test passes.
 
-### Smart Contracts
-- Minimal payment and transfer contracts (Solidity v0.8.x)
-- EVM-compatible, designed for offline-signed transactions
-- Multi-token support (native and ERC-20)
-- Payment verification, fee collection, batch processing
+## Deliberate scope
 
-### Relay Server (Rust)
-- Multi-chain support (Core Testnet, Base Sepolia,Lisk Sepolia, Morph Holesky)
-- Secure transaction validation and blockchain broadcasting
-- Structured logging, metrics, health checks
-- Rate limiting, JWT authentication, CORS
-- Background task scheduler, data compression, efficient storage
-- API endpoints for health, transaction submission, device info, metrics
+- Network: Base Sepolia (chain ID 84532) only.
+- Asset: native ETH only.
+- Wallet: the mobile app signs locally; private keys never leave the sender's device.
+- Transport: Android BLE central + native GATT peripheral for the transfer proof. The receiver currently requires Android; iOS receiver mode is not implemented.
+- No Rust wallet core, relay server, Solidity contract, escrow, ERC-20, multi-chain routing, or offline transaction queue.
 
-### Wallet Core (Rust)
-- All wallet cryptographic operations (key management, signing, encryption) in Rust for maximum security
-- Hardware-backed storage: iOS Keychain, Android Keystore
-- Zero memory exposure for private keys and sensitive data
-- Multi-chain support: Core Testnet, Base Sepolia, and more
-- Secure BLE communication and pairing
-- FFI bridge: safe, high-performance APIs to the mobile wallet
+A standard EOA-to-EOA native ETH transfer needs no Solidity contract. A relay is also unnecessary: the receiving phone can submit the signed transaction directly to the network RPC.
 
-### Mobile Wallet (React Native)
-- Multi-chain support: Base Sepolia, Core Testnet
-- Token support: USDC, USDT (native and mock)
-- Bluetooth (BLE) peer-to-peer transfer (offline payments)
-- QR code scanning for payment addresses
-- Secure key storage with encrypted wallet data (powered by Wallet Core)
-- Transaction history and status tracking
-- Hybrid secure key storage (Keychain + SecureStore fallback)
-- Offline transaction queue
-- EVM wallet and signing
+## Development
 
----
+Requirements: Node.js 20, npm, Android SDK for Android builds. iOS builds require Xcode.
 
-## Architecture Overview
-
-```
-contracts/         # Solidity smart contracts
-relay-rust/        # Rust relay server (API, blockchain, BLE)
-wallet-core/       # Rust wallet core (crypto, storage, FFI)
-wallet/            # React Native mobile wallet (Expo)
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+
-- Yarn or npm
-- Rust 1.70+
-- React Native development environment
-- Android Studio / Xcode
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Hurotamo/airchainpay.git
-   cd airchainpay
-   ```
-
-2. Install dependencies for each project:
-   ```bash
-   # Contracts
-   cd airchainpay-contracts
-   npm install
-
-   # Relay Server (Rust)
-   cd ../airchainpay-relay-rust/airchainpay-relay
-   cargo build
-
-   # Wallet Core (Rust)
-   cd ../../airchainpay-wallet-core
-   cargo build --release
-
-   # Mobile Wallet
-   cd ../airchainpay-wallet
-   npm install
-   ```
-
-3. Follow the setup instructions in each subproject's README for detailed configuration.
-
----
-
-## Usage
-
-### Smart Contracts
-```bash
-cd airchainpay-contracts
-npx hardhat compile
-npx hardhat test
-# Deployment example:
-npx hardhat run scripts/deploy.js --network base_sepolia
-```
-
-### Relay Server (Rust)
-```bash
-cd airchainpay-relay-rust/airchainpay-relay
-cp env.example.sh .env  # Edit .env as needed
-cargo run                # Development
-RUST_ENV=production cargo run --release  # Production
-```
-
-### Wallet Core (Rust)
-```bash
-cd airchainpay-wallet-core
-cargo build --release
-cargo test
-```
-
-### Mobile Wallet
-```bash
+```sh
 cd airchainpay-wallet
-npm run start
-# For Android/iOS/web, use Expo CLI options
+npm ci
+npm run lint
+npm run typecheck
+npm test -- --runInBand
 ```
 
----
+## Security boundaries
 
-## Configuration & Environment
-
-- Each subproject may require its own `.env` file (see examples in each directory)
-- Set up blockchain RPC URLs, API keys, and relay server URLs as needed
-- Never commit secrets or API keys to git
-
----
-
-## Security
-- All cryptographic operations and sensitive data management are handled in Rust (Wallet Core)
-- Hardware-backed secure storage (Keychain/Keystore)
-- Secure BLE communication and device pairing
-- Input validation, JWT authentication, rate limiting, CORS, and API key support in the relay server
-- Smart contracts designed for offline-signed transactions and multi-token support
-
----
-
-## Monitoring & Performance
-- Structured logging and Prometheus metrics (Relay Server)
-- Health checks and system metrics
-- High throughput: ~1000 TPS, <50MB RAM, <2s startup (Relay Server)
-- Predictable, low-latency cryptographic operations (Wallet Core)
-
----
-
-## Contributing
-1. Fork & branch
-2. Make changes & add tests
-3. Submit a pull request
-
----
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details. 
+- Treat all BLE input as untrusted.
+- Validate chain ID, recovered sender, recipient, value, calldata, and transaction hash before broadcasting.
+- Broadcast the exact signed bytes received; never reconstruct or re-sign the sender's transaction.
+- Never expose private keys or seed phrases over Bluetooth.
+- Do not display a transfer as confirmed until the transaction receipt succeeds.

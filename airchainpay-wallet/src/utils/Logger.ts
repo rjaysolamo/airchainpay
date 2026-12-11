@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 
 // Log levels
@@ -120,7 +119,7 @@ class Logger {
         } else if (typeof arg === 'object') {
           try {
             formattedMessage += ' ' + JSON.stringify(arg);
-          } catch (e) {
+          } catch {
             formattedMessage += ' [Object]';
           }
         } else {

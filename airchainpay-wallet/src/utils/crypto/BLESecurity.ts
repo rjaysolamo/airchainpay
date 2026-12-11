@@ -67,6 +67,10 @@ export class BLESecurity {
     this.initializeDeviceKeys();
   }
 
+  private generateNonce(): string {
+    return ethers.hexlify(ethers.randomBytes(16)).slice(2);
+  }
+
   static getInstance(): BLESecurity {
     if (!BLESecurity.instance) {
       BLESecurity.instance = new BLESecurity();
@@ -100,19 +104,11 @@ export class BLESecurity {
   }
 
   /**
-   * Generate a random nonce for encryption
-   */
-  private generateNonce(): string {
-    return ethers.id(Math.random().toString() + Date.now().toString()).slice(2, 34);
-  }
-
-  /**
    * Create a new secure session with a device
    */
   async createSession(deviceId: string): Promise<string> {
     try {
       const sessionId = this.generateSessionId();
-      const nonce = this.generateNonce();
 
       const session: BLESession = {
         sessionId,
@@ -377,7 +373,7 @@ export class BLESecurity {
    */
   async decryptPaymentData(encryptedMessage: EncryptedPaymentMessage): Promise<PaymentData> {
     try {
-      const { sessionId, encryptedData, hmac, nonce, timestamp } = encryptedMessage;
+      const { sessionId, encryptedData, hmac, nonce } = encryptedMessage;
       
       const session = this.sessions.get(sessionId);
       if (!session || !session.isAuthenticated) {

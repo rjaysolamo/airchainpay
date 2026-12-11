@@ -18,7 +18,7 @@ import { logger } from '../utils/Logger';
 import { AnimatedCard, AnimatedButton } from '../../components/AnimatedComponents';
 import { Colors, getChainColor, getChainGradient } from '../../constants/Colors';
 import { useThemeContext } from '../../hooks/useThemeContext';
-import { useSelectedChain } from '../components/ChainSelector';
+import { DEFAULT_CHAIN_ID } from '../constants/AppConfig';
 import { WalletBackupScreen } from './WalletBackupScreen';
 import { WalletError, BLEError, TransactionError } from '../utils/ErrorClasses';
 
@@ -43,7 +43,6 @@ export default function WalletSetupScreen({
   const [hasWalletButNotAuthenticated, setHasWalletButNotAuthenticated] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   
   // Theme context
   const { colorScheme } = useThemeContext();
@@ -51,7 +50,7 @@ export default function WalletSetupScreen({
   const colors = Colors[theme];
   
   // Chain context
-  const { selectedChain } = useSelectedChain();
+  const selectedChain = DEFAULT_CHAIN_ID;
   const chainColor = getChainColor(selectedChain);
   const chainGradient = getChainGradient(selectedChain);
 
@@ -503,7 +502,7 @@ export default function WalletSetupScreen({
               <Text style={[styles.welcomeDescription, { color: colors.icon }]}>
                 {hasWalletButNotAuthenticated 
                   ? "Your existing wallet is ready to use. You can re-authenticate with a new password to restore access to your funds, or create a new wallet if needed."
-                  : "Experience seamless cross-chain transactions, secure BLE payments, and lightning-fast QR code transfers. Your digital wallet, reimagined for the future of decentralized finance."
+                  : "Create a self-custodial wallet to test native ETH transfers over Bluetooth on Base Sepolia."
                 }
               </Text>
               <View style={styles.featureList}>
@@ -522,7 +521,7 @@ export default function WalletSetupScreen({
                 <View style={styles.featureItem}>
                   <Ionicons name="qr-code" size={16} color={chainColor} />
                   <Text style={[styles.featureText, { color: colors.icon }]}>
-                    QR Code Transfers
+                    Bluetooth ETH Transfers
                   </Text>
                 </View>
               </View>

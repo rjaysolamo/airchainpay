@@ -3,6 +3,7 @@ import { Device } from 'react-native-ble-plx';
 import { BluetoothManager, BLEPaymentData, SupportedToken, SUPPORTED_TOKENS } from '../bluetooth/BluetoothManager';
 import { createEnvelope, parseEnvelope } from './transports/BLEEnvelope';
 import { logger } from '../utils/Logger';
+import { BLEReceiverService } from './BLEReceiverService';
 
 // BLE Payment Service for handling simplified payment data
 export class BLEPaymentService {
@@ -180,54 +181,26 @@ export class BLEPaymentService {
     walletAddress: string,
     amount: string,
     token: SupportedToken,
-    chainId?: string
+    chainId: string = 'base_sepolia'
   ): Promise<{ success: boolean; message?: string }> {
-    if (this.isAdvertising) {
-      logger.info('[BLE Payment] Already advertising, stopping first');
-      await this.stopAdvertising();
+    if (this.isAdvertising) await this.stopAdvertising();
+    if (token !== 'ETH' || chainId !== 'base_sepolia') {
+      return { success: false, message: 'Only native ETH on Base Sepolia is supported' };
     }
-
-    if (!this.bleManager.isAdvertisingSupported()) {
-      return { success: false, message: 'BLE advertising not supported on this device' };
-    }
-
-    // Validate token
-    if (!Object.keys(SUPPORTED_TOKENS).includes(token)) {
-      return { success: false, message: `Unsupported token: ${token}` };
-    }
-
-    // Validate amount
-    if (!this.isValidAmount(amount, token)) {
-      return { success: false, message: `Invalid amount: ${amount} ${token}` };
-    }
-
-    // Create payment data
-    const paymentData: BLEPaymentData = {
-      walletAddress,
-      amount,
-      token,
-      chainId,
-      timestamp: Date.now()
-    };
-
-    logger.info('[BLE Payment] Starting advertising with payment data:', paymentData);
-
     try {
-      const result = await this.bleManager.startAdvertising(paymentData);
-      
-      if (result.success) {
-        this.isAdvertising = true;
-        this.notifyAdvertisingListeners(true);
-        logger.info('[BLE Payment] ✅ Advertising started successfully');
-      } else {
-        logger.error('[BLE Payment] ❌ Advertising failed:', result.message);
-      }
-      
-      return result;
+      await BLEReceiverService.getInstance().start({
+        walletAddress,
+        amount,
+        token: 'ETH',
+        chainId: 'base_sepolia'
+      });
+      this.isAdvertising = true;
+      this.notifyAdvertisingListeners(true);
+      return { success: true };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('[BLE Payment] Error starting advertising:', errorMessage);
-      return { success: false, message: errorMessage };
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error('[BLE Payment] Failed to start GATT receiver:', message);
+      return { success: false, message };
     }
   }
 
@@ -235,20 +208,9 @@ export class BLEPaymentService {
    * Stop advertising
    */
   async stopAdvertising(): Promise<void> {
-    if (!this.isAdvertising) {
-      return;
-    }
-
-    logger.info('[BLE Payment] Stopping advertising');
-    
     try {
-      await this.bleManager.stopAdvertising();
-      this.isAdvertising = false;
-      this.notifyAdvertisingListeners(false);
-      logger.info('[BLE Payment] ✅ Advertising stopped successfully');
-    } catch {
-      logger.error('[BLE Payment] Error stopping advertising');
-      // Force stop even if there's an error
+      await BLEReceiverService.getInstance().stop();
+    } finally {
       this.isAdvertising = false;
       this.notifyAdvertisingListeners(false);
     }
@@ -431,11 +393,9 @@ export class BLEPaymentService {
         return false;
       }
       
-      // Check decimal places based on token
-      const tokenConfig = SUPPORTED_TOKENS[token];
+      // Native ETH supports up to 18 decimal places.
       const decimalPlaces = (amount.split('.')[1] || '').length;
-      
-      return decimalPlaces <= tokenConfig.decimals;
+      return decimalPlaces <= SUPPORTED_TOKENS[token].decimals;
     } catch {
       return false;
     }
@@ -459,19 +419,13 @@ export class BLEPaymentService {
    * Format amount for display
    */
   formatAmount(amount: string, token: SupportedToken): string {
-    const tokenConfig = SUPPORTED_TOKENS[token];
     const num = parseFloat(amount);
     
     if (isNaN(num)) {
       return '0';
     }
     
-    // Format based on token decimals
-    if (tokenConfig.decimals === 6) {
-      return num.toFixed(6).replace(/\.?0+$/, ''); // Remove trailing zeros for 6 decimals
-    } else {
-      return num.toFixed(4).replace(/\.?0+$/, ''); // Remove trailing zeros for 18 decimals
-    }
+    return num.toFixed(4).replace(/\.?0+$/, ''); // Native ETH display precision
   }
 
   /**

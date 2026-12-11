@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    name: Mobile wallet
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: airchainpay-wallet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: airchainpay-wallet/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Tests
+        run: npm test -- --runInBand
+
+  android:
+    name: Android APK build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: airchainpay-wallet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: airchainpay-wallet/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - name: Generate temporary Android debug keystore
+        run: >-
+          keytool -genkeypair -v -storetype JKS
+          -keystore android/app/debug.keystore
+          -storepass android -keypass android
+          -alias androiddebugkey -keyalg RSA -keysize 2048
+          -validity 10000
+          -dname "CN=Android Debug,O=Android,C=US"
+      - name: Assemble Android debug APK
+        run: cd android && ./gradlew :app:assembleDebug
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: airchainpay-android-debug
+          path: airchainpay-wallet/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

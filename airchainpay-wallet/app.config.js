@@ -18,12 +18,12 @@ module.exports = {
     },
     assetBundlePatterns: ["**/*"],
     plugins: [
-      "expo-sqlite",
+      "expo-router",
       [
         "react-native-ble-plx",
         {
           "isBackgroundEnabled": true,
-          "modes": ["peripheral", "central"]
+          "modes": ["central"]
         }
       ]
     ],
@@ -32,9 +32,7 @@ module.exports = {
       bundleIdentifier: "com.airchainpay.wallet",
       buildNumber: "1",
       infoPlist: {
-        NSCameraUsageDescription: "We need access to your camera to scan QR codes for payments and wallet imports.",
-        NSBluetoothAlwaysUsageDescription: "We need access to Bluetooth to enable secure contactless payments.",
-        NSBluetoothPeripheralUsageDescription: "We need access to Bluetooth to enable secure contactless payments."
+        NSBluetoothAlwaysUsageDescription: "AirChainPay uses Bluetooth to exchange signed test transactions.",
       }
     },
     android: {
@@ -45,7 +43,6 @@ module.exports = {
       package: "com.airchainpay.wallet",
       versionCode: 1,
       permissions: [
-        "CAMERA",
         "BLUETOOTH",
         "BLUETOOTH_ADMIN",
         "BLUETOOTH_SCAN",
@@ -64,16 +61,7 @@ module.exports = {
       eas: {
         projectId: "6ddaf098-0540-4a9e-befa-09814a2e6e45"
       },
-       BASE_SEPOLIA_RPC_URL: process.env.BASE_SEPOLIA_RPC_URL || "https://sepolia.base.org",
-      CORE_TESTNET_RPC_URL: process.env.CORE_TESTNET_RPC_URL || "https://rpc.test2.btcs.network",
-      BASESCAN_API_KEY: process.env.BASESCAN_API_KEY || "",
-      ETHERSCAN_API_KEY: process.env.ETHERSCAN_API_KEY || "",
-      INFURA_PROJECT_ID: process.env.INFURA_PROJECT_ID || "",
-      INFURA_PROJECT_SECRET: process.env.INFURA_PROJECT_SECRET || "",
-      ALCHEMY_API_KEY: process.env.ALCHEMY_API_KEY || "",
-      QUICKNODE_API_KEY: process.env.QUICKNODE_API_KEY || "",
-      RELAY_SERVER_URL: process.env.RELAY_SERVER_URL || "http://localhost:4000",
-      RELAY_API_KEY: process.env.RELAY_API_KEY || ""
+      BASE_SEPOLIA_RPC_URL: process.env.BASE_SEPOLIA_RPC_URL || "https://sepolia.base.org"
     }
   }
 }; 

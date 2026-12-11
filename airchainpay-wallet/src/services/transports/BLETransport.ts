@@ -1,534 +1,229 @@
-// Enhanced BLETransport implementing the complete BLE payment flow:
-// Actor → Scan → Connect → Send Payment → Get Transaction Hash → Advertiser Receives Token → Advertiser Advertises
-import { logger } from '../../utils/Logger';
-import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, BLEPaymentData, SupportedToken } from '../../bluetooth/BluetoothManager';
-import { TransactionBuilder } from '../../utils/TransactionBuilder';
-import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
-import { TransactionService } from '../TransactionService';
-import { BLEError } from '../../utils/ErrorClasses';
-import { PaymentRequest } from '../PaymentService';
+import { Buffer } from 'buffer';
 import { Device } from 'react-native-ble-plx';
-import { TxQueue } from '../TxQueue';
 import { ethers } from 'ethers';
-import offlineSecurityService from '../OfflineSecurityService';
-import { TokenInfo } from '../../wallet/TokenWalletManager';
-import { createEnvelope, parseEnvelope } from './BLEEnvelope';
-import { BLESecurity } from '../../utils/crypto/BLESecurity';
-import { BLEAdvertisingMonitor } from '../../bluetooth/BLEAdvertisingMonitor';
+import { logger } from '../../utils/Logger';
+import {
+  BluetoothManager,
+  AIRCHAINPAY_SERVICE_UUID,
+  AIRCHAINPAY_CHARACTERISTIC_UUID
+} from '../../bluetooth/BluetoothManager';
+import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
+import { SUPPORTED_CHAINS } from '../../constants/AppConfig';
 
-export interface BLEPaymentRequest extends PaymentRequest {
+export interface BLEPaymentRequest {
+  to: string;
+  amount: string;
+  chainId: string;
+  transport: 'ble';
   device: Device;
 }
 
-export interface IPaymentTransport<RequestType, ResultType> {
-  send(txData: RequestType): Promise<ResultType>;
-}
-
 export interface EnhancedPaymentResult {
-  status: 'sent' | 'failed' | 'pending' | 'confirmed' | 'advertising' | 'queued';
+  status: 'confirmed';
   transport: 'ble';
-  deviceId?: string;
+  deviceId: string;
   deviceName?: string;
-  transactionHash?: string;
-  paymentConfirmed?: boolean;
-  advertiserAdvertising?: boolean;
-  message?: string;
+  transactionHash: string;
+  paymentConfirmed: true;
   timestamp: number;
-  metadata?: any;
-  transactionId?: string;
+  metadata: { to: string; amount: string; chainId: string };
 }
 
-export class BLETransport implements IPaymentTransport<BLEPaymentRequest, EnhancedPaymentResult> {
-  private bluetoothManager: BluetoothManager;
-  private walletManager: MultiChainWalletManager;
-  private transactionService: TransactionService;
-  private security: BLESecurity;
-  private sessionId: string | null = null;
-  private monitor = BLEAdvertisingMonitor.getInstance();
+export class BLETransport {
+  private bluetoothManager = BluetoothManager.getInstance();
+  private walletManager = MultiChainWalletManager.getInstance();
 
-  constructor() {
-    this.bluetoothManager = BluetoothManager.getInstance();
-    this.walletManager = MultiChainWalletManager.getInstance();
-    this.transactionService = TransactionService.getInstance();
-    this.security = BLESecurity.getInstance();
-  }
+  async send(request: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
+    const { to, amount, chainId, device } = request;
+    if (chainId !== 'base_sepolia' || !ethers.isAddress(to)) {
+      throw new Error('A valid Base Sepolia recipient is required');
+    }
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(amount) || ethers.parseEther(amount) <= 0n) {
+      throw new Error('Enter a positive ETH amount with up to 18 decimal places');
+    }
+    if (!device?.id) throw new Error('A BLE receiver must be selected');
 
-  async send(txData: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
+    const chain = SUPPORTED_CHAINS[chainId];
+    const provider = new ethers.JsonRpcProvider(chain.rpcUrl);
     try {
-      logger.info('[BLETransport] Starting enhanced BLE payment flow', txData);
-      
-      // Extract payment data
-      const { to, amount, chainId, device } = txData;
-      
-      if (!to || !amount || !chainId) {
-        throw new Error('Missing required payment fields: to, amount, chainId');
+      const network = await provider.getNetwork();
+      if (network.chainId !== 84532n) throw new Error('RPC endpoint is not Base Sepolia');
+
+      if (!this.bluetoothManager.isBleAvailable() || !(await this.bluetoothManager.isBluetoothEnabled())) {
+        throw new Error('Bluetooth is unavailable or disabled');
       }
-      
-      if (!device || !device.id) {
-        throw new Error('Missing BLE device information');
+      let connected = device;
+      if (!this.bluetoothManager.isDeviceConnected(device.id)) {
+        connected = await this.bluetoothManager.connectToDevice(device);
       }
 
-      // Check if we're offline by attempting to connect to the network
-      const isOnline = await this.checkNetworkStatus(chainId);
-      
-      if (!isOnline) {
-        logger.info('[BLETransport] Offline detected, performing centralized security checks before queueing');
-        return await this.queueOfflineTransactionWithCentralizedSecurity(txData);
+      const metadataCharacteristic = await connected.readCharacteristicForService(
+        AIRCHAINPAY_SERVICE_UUID,
+        AIRCHAINPAY_CHARACTERISTIC_UUID
+      );
+      if (!metadataCharacteristic.value) throw new Error('Receiver did not provide its payment details');
+      const receiver = JSON.parse(Buffer.from(metadataCharacteristic.value, 'base64').toString('utf8')) as {
+        walletAddress?: string;
+        amount?: string;
+        token?: string;
+        chainId?: string;
+      };
+      if (
+        receiver.token !== 'ETH' ||
+        receiver.chainId !== 'base_sepolia' ||
+        !receiver.walletAddress ||
+        !ethers.isAddress(receiver.walletAddress) ||
+        ethers.getAddress(receiver.walletAddress) !== ethers.getAddress(to) ||
+        receiver.amount !== amount
+      ) {
+        throw new Error('Receiver details changed or do not match the payment confirmation');
       }
-      
-      // Step 1: Check BLE availability and Bluetooth state
-      await this.checkBLEAvailability();
-      
-      // Step 2: Connect to device (if not already connected)
-      await this.connectToDevice(device);
-      
-      // Step 3: Send payment data
-      await this.sendPaymentData(device, txData);
-      
-      // Step 4: Listen for transaction hash and confirmation
-      const transactionResult = await this.waitForTransactionConfirmation(device);
-      
-      // Step 5: Wait for advertiser to start advertising (receipt confirmation)
-      const advertisingResult = await this.waitForAdvertiserConfirmation(device);
-      
-      logger.info('[BLETransport] Complete BLE payment flow finished', {
-        deviceId: device.id,
-        transactionHash: transactionResult.transactionHash,
-        paymentConfirmed: transactionResult.paymentConfirmed,
-        advertiserAdvertising: advertisingResult.advertiserAdvertising
-      });
-      
+
+      const from = await this.walletManager.getWalletAddress();
+      const value = ethers.parseEther(amount);
+      const [nonce, feeData, estimatedGas, balance] = await Promise.all([
+        provider.getTransactionCount(from, 'pending'),
+        provider.getFeeData(),
+        provider.estimateGas({ from, to, value, data: '0x' }),
+        provider.getBalance(from, 'pending')
+      ]);
+      if (feeData.maxFeePerGas === null || feeData.maxPriorityFeePerGas === null) {
+        throw new Error('Base Sepolia did not provide EIP-1559 fee data');
+      }
+      const gasLimit = (estimatedGas * 120n) / 100n;
+      const requiredBalance = value + gasLimit * feeData.maxFeePerGas;
+      if (balance < requiredBalance) {
+        throw new Error('Insufficient Base Sepolia ETH for the payment and maximum network fee');
+      }
+
+      const signedTx = await this.walletManager.signTransaction({
+        type: 2,
+        chainId: 84532,
+        nonce,
+        to: ethers.getAddress(to),
+        value,
+        data: '0x',
+        gasLimit,
+        maxFeePerGas: feeData.maxFeePerGas,
+        maxPriorityFeePerGas: feeData.maxPriorityFeePerGas
+      }, chainId);
+      const signed = ethers.Transaction.from(signedTx);
+      if (
+        !signed.hash ||
+        signed.chainId !== 84532n ||
+        signed.from !== ethers.getAddress(from) ||
+        signed.to !== ethers.getAddress(to) ||
+        signed.value !== value ||
+        signed.data !== '0x'
+      ) {
+        throw new Error('Locally signed transaction failed validation');
+      }
+
+      let response: { type: string; transactionHash?: string; confirmed?: boolean; message?: string };
+      try {
+        response = await this.waitForReceiverConfirmation(connected, signedTx);
+      } catch (error) {
+        // The receiver may have broadcast and confirmed the transaction even if
+        // its BLE notification was lost. The locally derived hash is authoritative.
+        const recoveredReceipt = await provider.waitForTransaction(signed.hash, 1, 120_000);
+        if (!recoveredReceipt || recoveredReceipt.status !== 1) throw error;
+        response = {
+          type: 'transaction_confirmation',
+          transactionHash: signed.hash,
+          confirmed: true
+        };
+      }
+      if (response.type === 'error') throw new Error(response.message || 'Receiver rejected the transaction');
+      if (
+        response.type !== 'transaction_confirmation' ||
+        response.confirmed !== true ||
+        typeof response.transactionHash !== 'string' ||
+        response.transactionHash.toLowerCase() !== signed.hash.toLowerCase()
+      ) {
+        throw new Error('Receiver response does not match the locally signed transaction');
+      }
+
+      const receipt = await provider.waitForTransaction(signed.hash, 1, 120_000);
+      if (!receipt || receipt.status !== 1) {
+        throw new Error('Transaction was not confirmed successfully on Base Sepolia');
+      }
+      const mined = await provider.getTransaction(signed.hash);
+      if (
+        !mined ||
+        mined.chainId !== 84532n ||
+        !mined.to ||
+        ethers.getAddress(mined.to) !== ethers.getAddress(to) ||
+        mined.value !== value ||
+        mined.data !== '0x'
+      ) {
+        throw new Error('Mined transaction does not match the confirmed payment');
+      }
+
       return {
         status: 'confirmed',
         transport: 'ble',
-        transactionId: transactionResult.transactionHash,
-        message: 'BLE payment completed successfully',
-        timestamp: Date.now(),
         deviceId: device.id,
         deviceName: device.name || device.localName || undefined,
-        transactionHash: transactionResult.transactionHash,
-        paymentConfirmed: transactionResult.paymentConfirmed,
-        advertiserAdvertising: advertisingResult.advertiserAdvertising
+        transactionHash: signed.hash,
+        paymentConfirmed: true,
+        timestamp: Date.now(),
+        metadata: { to: ethers.getAddress(to), amount, chainId }
       };
-    } catch (error: unknown) {
-      logger.error('[BLETransport] BLE payment failed:', error);
+    } catch (error) {
+      logger.error('[BLETransport] Payment failed:', error);
       throw new Error(`BLE payment failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      await provider.destroy();
     }
   }
 
-  /**
-   * Enhanced offline transaction queueing with centralized security checks
-   */
-  private async queueOfflineTransactionWithCentralizedSecurity(txData: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
-    try {
-      logger.info('[BLETransport] Performing centralized security checks for offline transaction');
-
-      const { to, amount, chainId, token, paymentReference, device } = txData;
-
-      // Use centralized security service for all checks
-      const tokenInfo: TokenInfo = token
-        ? {
-            symbol: token.symbol,
-            name: token.symbol,
-            decimals: token.decimals,
-            address: token.address,
-            chainId: chainId,
-            isNative: token.isNative
-          }
-        : {
-            symbol: 'ETH',
-            name: 'Ethereum',
-            decimals: 18,
-            address: '',
-            chainId: chainId,
-            isNative: true
-          };
-
-      // Perform comprehensive security checks using centralized service
-      await offlineSecurityService.performOfflineSecurityCheck(
-        to,
-        amount,
-        chainId,
-        tokenInfo
-      );
-
-      // Validate amount before parsing
-      if (!amount || typeof amount !== 'string') {
-        throw new Error(`Invalid amount: ${amount}. Must be a non-empty string.`);
-      }
-      
-      const amountString = amount.trim();
-      if (amountString === '') {
-        throw new Error('Amount cannot be empty');
-      }
-      
-      // Check if the original amount was actually NaN
-      if (typeof amount === 'number' && isNaN(amount)) {
-        throw new Error('Amount is NaN (number)');
-      }
-      
-      // Additional validation to catch NaN early
-      if (amountString === 'NaN' || amountString === 'undefined' || amountString === 'null') {
-        throw new Error(`Invalid amount string: ${amountString}`);
-      }
-      
-      // Validate amount is a valid number
-      const amountNum = parseFloat(amountString);
-      if (isNaN(amountNum) || amountNum <= 0) {
-        throw new Error(`Invalid amount: ${amountString}. Must be a positive number.`);
-      }
-      
-      logger.info('[BLETransport] Amount validation passed', {
-        originalAmount: amountString,
-        parsedAmount: amountNum,
-        tokenDecimals: token?.decimals || 18,
-        isNative: token?.isNative
-      });
-
-      // Create transaction object for signing with validated amount
-      const transaction = {
-        to: to,
-        value: token?.isNative ? ethers.parseEther(amountString) : ethers.parseUnits(amountString, token?.decimals || 18),
-        data: paymentReference ? ethers.hexlify(ethers.toUtf8Bytes(paymentReference)) : undefined
+  private async waitForReceiverConfirmation(
+    device: Device,
+    signedTx: string
+  ): Promise<{ type: string; transactionHash?: string; confirmed?: boolean; message?: string }> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let subscription: { remove: () => void } | null = null;
+      const timeout = setTimeout(() => finish(new Error('Receiver confirmation timed out')), 150_000);
+      const finish = (error?: Error, value?: { type: string; transactionHash?: string; confirmed?: boolean; message?: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        subscription?.remove();
+        if (error) reject(error);
+        else if (value) resolve(value);
       };
 
-      // Sign transaction for offline queueing
-      const signedTx = await this.walletManager.signTransaction(transaction, chainId);
-      
-      // Add to offline queue with enhanced metadata
-      const transactionId = Date.now().toString();
-      await TxQueue.addTransaction({
-        id: transactionId,
-        to: to,
-        amount: amount,
-        status: 'pending',
-        chainId: chainId,
-        timestamp: Date.now(),
-        signedTx: signedTx,
-        transport: 'ble',
-        paymentReference: paymentReference,
-        metadata: {
-          merchant: device.name || device.localName || 'BLE Device',
-          location: 'Offline BLE Transaction',
-          timestamp: Date.now()
-        }
-      });
-
-      // Update offline balance tracking using centralized service
-      await offlineSecurityService.updateOfflineBalanceTracking(chainId, amount, tokenInfo);
-
-      logger.info('[BLETransport] Transaction queued for offline processing with centralized security validation', {
-        to,
-        amount,
-        chainId,
-        transport: 'ble'
-      });
-
-      return {
-        status: 'queued',
-        transport: 'ble',
-        message: 'Transaction queued for offline processing (security validated)',
-        timestamp: Date.now(),
-        deviceId: device.id,
-        deviceName: device.name || device.localName || undefined
-      };
-    } catch (error: unknown) {
-      logger.error('[BLETransport] Centralized security check failed:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Check if network is online for the specified chain
-   */
-  private async checkNetworkStatus(chainId: string): Promise<boolean> {
-    try {
-      return await this.walletManager.checkNetworkStatus(chainId);
-    } catch (error: unknown) {
-      logger.warn('[BLETransport] Failed to check network status:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Step 1: Check BLE availability and Bluetooth state
-   */
-  private async checkBLEAvailability(): Promise<void> {
-    if (!this.bluetoothManager.isBleAvailable()) {
-      throw new BLEError('BLE not available on this device');
-    }
-    
-    const isBluetoothEnabled = await this.bluetoothManager.isBluetoothEnabled();
-    if (!isBluetoothEnabled) {
-      throw new BLEError('Bluetooth is not enabled');
-    }
-    
-    logger.info('[BLETransport] BLE availability check passed');
-  }
-
-  /**
-   * Step 2: Connect to device (if not already connected)
-   */
-  private async connectToDevice(device: Device): Promise<void> {
-    const isConnected = this.bluetoothManager.isDeviceConnected(device.id);
-    if (!isConnected) {
-      logger.info('[BLETransport] Connecting to device:', device.id);
-      await this.bluetoothManager.connectToDevice(device);
-      logger.info('[BLETransport] Successfully connected to device:', device.id);
-      // Initiate key exchange after connect
-      await this.runKeyExchange(device);
-    } else {
-      logger.info('[BLETransport] Already connected to device:', device.id);
-    }
-  }
-
-  private async runKeyExchange(device: Device): Promise<void> {
-    try {
-      const init = await this.security.initiateKeyExchange(device.id);
-      const initEnvelope = createEnvelope('payment_request', init, init.sessionId, '0', '');
-      // Send key exchange init over same channel
-      await this.bluetoothManager.sendDataToDevice(
+      void this.bluetoothManager.listenForData(
         device.id,
         AIRCHAINPAY_SERVICE_UUID,
         AIRCHAINPAY_CHARACTERISTIC_UUID,
-        JSON.stringify(initEnvelope)
-      );
-
-      // Wait for response
-      const response = await new Promise<any>(async (resolve, reject) => {
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error('Key exchange response timeout'));
-        }, 30000);
-        const sub = await this.bluetoothManager.listenForData(
+        (data) => {
+          try {
+            const message = JSON.parse(data) as { type?: string; transactionHash?: string; confirmed?: boolean; message?: string };
+            if (message.type === 'transaction_confirmation' || message.type === 'error') {
+              finish(undefined, {
+                type: message.type,
+                transactionHash: message.transactionHash,
+                confirmed: message.confirmed,
+                message: message.message
+              });
+            }
+          } catch {
+            // Ignore malformed BLE notifications.
+          }
+        }
+      ).then((value) => {
+        subscription = value;
+        const payload = JSON.stringify({ type: 'signed_transaction', signedTx });
+        const payloadBase64 = Buffer.from(payload, 'utf8').toString('base64');
+        void this.bluetoothManager.sendLargeDataToDevice(
           device.id,
           AIRCHAINPAY_SERVICE_UUID,
           AIRCHAINPAY_CHARACTERISTIC_UUID,
-          (data) => {
-            try {
-              const env = parseEnvelope<any>(data);
-              if (env.type === 'payment_request' && env.payload?.type === 'key_exchange_response') {
-                clearTimeout(timeout);
-                cleanup();
-                resolve(env.payload);
-              }
-            } catch {}
-          }
-        );
-        const cleanup = () => { try { sub.remove(); } catch {} };
-      });
-
-      const confirm = await this.security.processKeyExchangeResponse(response);
-      // Send confirm
-      const confirmEnvelope = createEnvelope('payment_request', confirm, confirm.sessionId, '0', '');
-      await this.bluetoothManager.sendDataToDevice(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        JSON.stringify(confirmEnvelope)
-      );
-
-      await this.security.processKeyExchangeConfirm(confirm);
-      this.sessionId = confirm.sessionId;
-      logger.info('[BLETransport] Key exchange completed', { sessionId: this.sessionId });
-    } catch (error) {
-      logger.warn('[BLETransport] Key exchange failed; proceeding without session', error);
-      this.sessionId = null;
-    }
-  }
-
-  /**
-   * Step 3: Send payment data
-   */
-  private async sendPaymentData(device: Device, txData: BLEPaymentRequest): Promise<void> {
-    const { to, amount, chainId } = txData;
-    
-    // When constructing BLE payment data, do not include 'timestamp' property
-    const paymentData: PaymentRequest = {
-      to,
-      amount,
-      chainId,
-      transport: 'ble',
-    };
-    
-    // Compress payment data using protobuf + CBOR
-    const compressedData = await TransactionBuilder.serializeBLEPayment(paymentData);
-
-    let payload: any = compressedData.toString('base64');
-    let sessionId = this.sessionId || 'no-session';
-    let nonce = '0';
-    let hmac = '';
-
-    // If we have a session, encrypt the compressed payload and attach HMAC/nonce
-    if (this.sessionId) {
-      const encrypted = await this.security.encryptPaymentData(this.sessionId, {
-        to: paymentData.to,
-        amount: paymentData.amount,
-        chainId: paymentData.chainId,
-        paymentReference: paymentData.paymentReference,
-        token: paymentData.token,
-        metadata: paymentData.metadata,
-        timestamp: Date.now()
-      } as any);
-      payload = encrypted;
-      sessionId = encrypted.sessionId;
-      nonce = encrypted.nonce;
-      hmac = encrypted.hmac;
-    }
-
-    // Wrap into envelope
-    const envelope = createEnvelope('payment_request', payload, sessionId, nonce, hmac);
-
-    // Send envelope JSON via BLE, chunking if large
-    const json = JSON.stringify(envelope);
-    const base64 = Buffer.from(json, 'utf8').toString('base64');
-    const useChunking = base64.length > 4096; // align with BluetoothManager threshold
-
-    this.monitor.startMonitoring({ sessionId: sessionId || 'no-session', deviceName: device.name || device.id, mode: this.sessionId ? 'secure' : 'basic' });
-    if (useChunking && (this.bluetoothManager as any).sendLargeDataToDevice) {
-      await (this.bluetoothManager as any).sendLargeDataToDevice(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        base64
-      );
-    } else {
-      await this.bluetoothManager.sendDataToDevice(
-      device.id,
-      AIRCHAINPAY_SERVICE_UUID,
-      AIRCHAINPAY_CHARACTERISTIC_UUID,
-        json
-      );
-    }
-    
-    logger.info('[BLETransport] Payment data sent successfully', {
-      deviceId: device.id,
-      amount,
-      chainId,
-      compressedSize: compressedData.length,
-      size: json.length,
-      type: 'payment_request',
-      sessionId
-    });
-    this.monitor.recordSuccessMetrics(sessionId || 'no-session', base64.length);
-    this.monitor.stopMonitoring(sessionId || 'no-session');
-  }
-
-  /**
-   * Step 4: Listen for transaction hash and confirmation
-   */
-  private async waitForTransactionConfirmation(device: Device): Promise<{ transactionHash: string; paymentConfirmed: boolean }> {
-    logger.info('[BLETransport] Waiting for transaction confirmation');
-    
-    return new Promise<{ transactionHash: string; paymentConfirmed: boolean }>(async (resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error('Transaction confirmation timeout'));
-      }, 30000); // 30 second timeout
-
-      const listen = (this.bluetoothManager as any).listenForChunks || this.bluetoothManager.listenForData.bind(this.bluetoothManager);
-      const listener = await listen(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        (data: string) => {
-          try {
-            const env = parseEnvelope<any>(data);
-            if (env.type === 'transaction_confirmation') {
-              clearTimeout(timeout);
-              cleanup();
-              resolve({
-                transactionHash: env.payload?.transactionHash || '',
-                paymentConfirmed: env.payload?.confirmed === true
-              });
-            }
-          } catch (error) {
-            logger.warn('[BLETransport] Error parsing transaction confirmation:', error);
-            this.monitor.recordErrorMetrics(this.sessionId || 'no-session', error as Error, { type: 'transaction_confirmation' });
-          }
-        }
-      );
-
-      const cleanup = () => {
-        try { listener.remove(); } catch {}
-      };
+          payloadBase64
+        ).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
+      }).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
     });
   }
-
-  /**
-   * Step 5: Wait for advertiser to start advertising (receipt confirmation)
-   */
-  private async waitForAdvertiserConfirmation(device: Device): Promise<{ advertiserAdvertising: boolean }> {
-    logger.info('[BLETransport] Waiting for advertiser confirmation');
-    
-    return new Promise<{ advertiserAdvertising: boolean }>(async (resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error('Advertiser confirmation timeout'));
-      }, 30000); // 30 second timeout
-
-      const listener = await this.bluetoothManager.listenForData(
-        device.id,
-        AIRCHAINPAY_SERVICE_UUID,
-        AIRCHAINPAY_CHARACTERISTIC_UUID,
-        (data: string) => {
-          try {
-            const env = parseEnvelope<any>(data);
-            if (env.type === 'advertiser_confirmation') {
-              clearTimeout(timeout);
-              cleanup();
-              resolve({
-                advertiserAdvertising: env.payload?.advertising === true
-              });
-            }
-          } catch (error) {
-            logger.warn('[BLETransport] Error parsing advertiser confirmation:', error);
-          }
-        }
-      );
-
-      const cleanup = () => {
-        try { listener.remove(); } catch {}
-      };
-    });
-  }
-
-  /**
-   * Start advertising as payment receiver
-   */
-  async startAdvertisingAsReceiver(): Promise<void> {
-    try {
-      if (!this.bluetoothManager.isAdvertisingSupported()) {
-        throw new Error('BLE advertising not supported on this device');
-      }
-      
-      const walletAddress = await this.walletManager.getWalletAddress();
-      const paymentData: BLEPaymentData = {
-        walletAddress,
-        amount: '0',
-        token: 'ETH' as SupportedToken,
-        timestamp: Date.now()
-      };
-      
-      await this.bluetoothManager.startAdvertising(paymentData);
-      logger.info('[BLETransport] Started advertising as payment receiver');
-      
-    } catch (error) {
-      logger.error('[BLETransport] Failed to start advertising:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Stop advertising
-   */
-  async stopAdvertising(): Promise<void> {
-    try {
-      await this.bluetoothManager.stopAdvertising();
-      logger.info('[BLETransport] Stopped advertising');
-    } catch (error) {
-      logger.error('[BLETransport] Failed to stop advertising:', error);
-      throw error;
-    }
-  }
-} 
+}

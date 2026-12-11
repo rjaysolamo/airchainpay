@@ -1,197 +1,226 @@
-import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
-import { parseEnvelope, createEnvelope } from './transports/BLEEnvelope';
-import { TransactionBuilder } from '../utils/TransactionBuilder';
-import { PaymentRequest } from './PaymentService';
-import { logger } from '../utils/Logger';
-import { BLESecurity } from '../utils/crypto/BLESecurity';
+import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
+import { Buffer } from 'buffer';
 import { ethers } from 'ethers';
-import { TransactionService } from './TransactionService';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
-import offlineSecurityService from './OfflineSecurityService';
-import { TxQueue } from './TxQueue';
-import { ERC20_ABI } from '../constants/abi';
-import { BLEAdvertisingMonitor } from '../bluetooth/BLEAdvertisingMonitor';
+import { SUPPORTED_CHAINS } from '../constants/AppConfig';
+import { logger } from '../utils/Logger';
 
-export class BLEReceiverService {
-  private static instance: BLEReceiverService | null = null;
-  private bleManager: BluetoothManager;
-  private security: BLESecurity;
-  private monitor = BLEAdvertisingMonitor.getInstance();
+const SERVICE_UUID = '0000abcd-0000-1000-8000-00805f9b34fb';
+const CHARACTERISTIC_UUID = '0000abce-0000-1000-8000-00805f9b34fb';
 
-  private constructor() {
-    this.bleManager = BluetoothManager.getInstance();
-    this.security = BLESecurity.getInstance();
-  }
+interface GattServerModule {
+  startServer(deviceName: string, metadata: string): Promise<boolean>;
+  sendNotification(deviceAddress: string, payloadBase64: string): Promise<boolean>;
+  stopServer(): Promise<boolean>;
+}
 
-  public static getInstance(): BLEReceiverService {
-    if (!BLEReceiverService.instance) {
-      BLEReceiverService.instance = new BLEReceiverService();
-    }
-    return BLEReceiverService.instance;
-  }
+interface GattWriteEvent {
+  deviceAddress: string;
+  payloadBase64: string;
+}
 
-  /**
-   * Start listening for incoming BLE payment requests on a connected device.
-   * This only handles deserialization and validation; execution is handled elsewhere.
-   */
-  async listenForPaymentRequests(
-    deviceId: string,
-    onPaymentRequest: (request: PaymentRequest) => void
-  ): Promise<{ remove: () => void }> {
-    const listener = await this.bleManager.listenForData(
-      deviceId,
-      AIRCHAINPAY_SERVICE_UUID,
-      AIRCHAINPAY_CHARACTERISTIC_UUID,
-      async (data: string) => {
-        try {
-          const request = await this.processRawEnvelope(deviceId, data);
-          if (request) {
-            onPaymentRequest(request);
-            // Execute and respond over BLE
-            try {
-              await this.handlePaymentRequest(deviceId, request);
-              this.monitor.recordSuccessMetrics('no-session', Buffer.byteLength(data, 'utf8'));
-            } catch (err) {
-              logger.error('[BLEReceiverService] Failed to handle payment request', err);
-              this.monitor.recordErrorMetrics('no-session', err as Error, { type: 'payment_request' });
-            }
-          }
-        } catch (error) {
-          logger.warn('[BLEReceiverService] Failed to process incoming payment request', error);
-          this.monitor.recordErrorMetrics('no-session', error as Error, { type: 'payment_request' });
-        }
-      }
-    );
+interface ReceiverMetadata {
+  walletAddress: string;
+  amount: string;
+  token: 'ETH';
+  chainId: 'base_sepolia';
+}
 
-    logger.info('[BLEReceiverService] Listening for BLE payment requests', { deviceId });
-    return listener;
-  }
+interface BLEChunkFrame {
+  t?: string;
+  id?: string;
+  i?: number;
+  n?: number;
+  d?: string;
+}
 
-  /**
-   * Process a raw envelope string and return a PaymentRequest if valid.
-   * - Supports compressed payloads (base64 -> Buffer -> TransactionBuilder.deserializeBLEPayment)
-   * - Falls back to JSON payloads for backward compatibility
-   */
-  async processRawEnvelope(deviceId: string, raw: string): Promise<PaymentRequest | null> {
-    const env = parseEnvelope<any>(raw);
-    if (env.type !== 'payment_request') {
-      return null;
-    }
-
-    try {
-      let request: PaymentRequest | null = null;
-
-      if (env.payload && env.payload.type === 'key_exchange_init') {
-        // Create response and send back
-        const response = await this.security.createKeyExchangeResponse(env.payload);
-        const responseEnvelope = createEnvelope('payment_request', response, response.sessionId, '0', '');
-        await this.bleManager.sendDataToDevice(
-          deviceId,
-          AIRCHAINPAY_SERVICE_UUID,
-          AIRCHAINPAY_CHARACTERISTIC_UUID,
-          JSON.stringify(responseEnvelope)
-        );
-        return null;
-      }
-
-      if (env.payload && env.payload.type === 'encrypted_payment') {
-        // Validate session/HMAC/nonce and decrypt
-        const decrypted = await this.security.decryptPaymentData(env.payload);
-        request = {
-          to: decrypted.to,
-          amount: decrypted.amount,
-          chainId: decrypted.chainId,
-          transport: 'ble',
-          paymentReference: decrypted.paymentReference,
-          token: decrypted.token,
-          metadata: decrypted.metadata
-        } as PaymentRequest;
-      } else if (typeof env.payload === 'string') {
-        // Compressed payload path (base64 string)
-        const buffer = Buffer.from(env.payload, 'base64');
-        request = await TransactionBuilder.deserializeBLEPayment(buffer);
-      } else if (typeof env.payload === 'object' && env.payload !== null) {
-        // Legacy JSON payload path
-        request = env.payload as PaymentRequest;
-      }
-
-      if (!request) {
-        throw new Error('Empty or invalid payment request');
-      }
-
-      // Minimal validation
-      if (!request.to || !request.amount || !request.chainId) {
-        throw new Error('Missing required fields in payment request');
-      }
-
-      logger.info('[BLEReceiverService] Deserialized BLE payment request', {
-        chainId: request.chainId,
-        amount: request.amount,
-        hasToken: Boolean(request.token),
-      });
-
-      return request;
-    } catch (error) {
-      logger.error('[BLEReceiverService] Error deserializing BLE payment request', error);
-      return null;
-    }
-  }
-
-  /**
-   * Execute payment on-chain if online; otherwise queue offline and track.
-   * Sends transaction and advertiser confirmations back over BLE.
-   */
-  private async handlePaymentRequest(deviceId: string, request: PaymentRequest): Promise<void> {
-    const walletManager = MultiChainWalletManager.getInstance();
-    const txService = TransactionService.getInstance();
-    const isOnline = await walletManager.checkNetworkStatus(request.chainId);
-
-    if (!request.to || !request.amount || !request.chainId) {
-      throw new Error('Invalid payment request');
-    }
-
-    const buildTx = (): ethers.TransactionRequest => {
-      if (request.token && !request.token.isNative) {
-        const iface = new ethers.Interface(ERC20_ABI as any);
-        const amountUnits = ethers.parseUnits(request.amount, request.token.decimals || 18);
-        const data = iface.encodeFunctionData('transfer', [request.to, amountUnits]);
-        return { to: request.token.address, data, value: 0n };
-      }
-      const value = ethers.parseEther(request.amount);
-      return { to: request.to, value };
-    };
-
-    if (!isOnline) {
-      // Offline queue path
-      const tokenInfo = request.token
-        ? { symbol: request.token.symbol, name: request.token.symbol, decimals: request.token.decimals, address: request.token.address, chainId: request.chainId, isNative: request.token.isNative }
-        : { symbol: 'ETH', name: 'Ethereum', decimals: 18, address: '', chainId: request.chainId, isNative: true };
-
-      await offlineSecurityService.performOfflineSecurityCheck(request.to, request.amount, request.chainId, tokenInfo as any);
-
-      const tx = buildTx();
-      const signedTx = await walletManager.signTransaction(tx, request.chainId);
-      const id = Date.now().toString();
-      await TxQueue.addTransaction({ id, ...request, status: 'pending', timestamp: Date.now(), signedTx, transport: 'ble' });
-      await offlineSecurityService.updateOfflineBalanceTracking(request.chainId, request.amount, tokenInfo as any);
-
-      const confirmation = createEnvelope('transaction_confirmation', { transactionHash: id, confirmed: false }, 'no-session', '0', '');
-      await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(confirmation));
-      return;
-    }
-
-    // Online path
-    const tx = buildTx();
-    const result = await txService.sendTransaction(tx, request.chainId);
-    const confirmed = result.status === 'confirmed';
-    const confirmation = createEnvelope('transaction_confirmation', { transactionHash: result.hash, confirmed }, 'no-session', '0', '');
-    await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(confirmation));
-
-    // Optionally confirm advertiser advertising
-    const adv = createEnvelope('advertiser_confirmation', { advertising: true }, 'no-session', '0', '');
-    await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(adv));
+function parseChunkFrame(raw: string): BLEChunkFrame | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === 'object' && value !== null ? value as BLEChunkFrame : null;
+  } catch {
+    return null;
   }
 }
 
-export default BLEReceiverService;
+export class BLEReceiverService {
+  private static instance: BLEReceiverService | null = null;
+  private module = NativeModules.AirChainPayGattServer as GattServerModule | undefined;
+  private subscription: { remove: () => void } | null = null;
+  private isRunning = false;
+  private processing = new Set<string>();
+  private chunks = new Map<string, { total: number; parts: Map<number, string>; createdAt: number }>();
 
+  static getInstance(): BLEReceiverService {
+    if (!this.instance) this.instance = new BLEReceiverService();
+    return this.instance;
+  }
+
+  async start(metadata: ReceiverMetadata): Promise<void> {
+    if (Platform.OS !== 'android' || !this.module) {
+      throw new Error('The BLE GATT receiver is currently supported on Android only');
+    }
+    if (!ethers.isAddress(metadata.walletAddress) || metadata.token !== 'ETH' || metadata.chainId !== 'base_sepolia') {
+      throw new Error('Invalid receiver configuration');
+    }
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(metadata.amount) || ethers.parseEther(metadata.amount) <= 0n) {
+      throw new Error('Enter a valid positive ETH amount with up to 18 decimals');
+    }
+
+    this.stopListener();
+    const emitter = new NativeEventEmitter(NativeModules.AirChainPayGattServer);
+    this.subscription = emitter.addListener('AirChainPayGattWrite', (event: GattWriteEvent) => {
+      void this.handleWrite(event, metadata);
+    });
+    const deviceName = 'AirChainPay';
+    try {
+      await this.module.startServer(deviceName, JSON.stringify(metadata));
+      this.isRunning = true;
+      logger.info('[BLE Receiver] GATT server and connectable advertisement started');
+    } catch (error) {
+      this.stopListener();
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.stopListener();
+    if (this.module && this.isRunning) await this.module.stopServer();
+    this.isRunning = false;
+    this.chunks.clear();
+    this.processing.clear();
+  }
+
+  private stopListener(): void {
+    this.subscription?.remove();
+    this.subscription = null;
+  }
+
+  private async handleWrite(event: GattWriteEvent, metadata: ReceiverMetadata): Promise<void> {
+    if (!this.module || !event.deviceAddress) return;
+    try {
+      const wire = Buffer.from(event.payloadBase64, 'base64').toString('utf8');
+      let decoded = wire;
+      let frame = parseChunkFrame(wire);
+      if (!frame) {
+        decoded = Buffer.from(wire, 'base64').toString('utf8');
+        frame = parseChunkFrame(decoded);
+      }
+      if (frame?.t === 'end') return;
+      if (frame?.t === 'chunk') {
+        if (
+          typeof frame.id !== 'string' ||
+          !Number.isInteger(frame.i) ||
+          !Number.isInteger(frame.n) ||
+          typeof frame.d !== 'string' ||
+          frame.n! < 1 ||
+          frame.n! > 64 ||
+          frame.i! < 0 ||
+          frame.i! >= frame.n! ||
+          frame.d.length > 60
+        ) {
+          throw new Error('Invalid BLE transaction frame');
+        }
+        for (const [chunkKey, chunk] of this.chunks) {
+          if (Date.now() - chunk.createdAt > 120_000) this.chunks.delete(chunkKey);
+        }
+        const key = `${event.deviceAddress}:${frame.id}`;
+        let pending = this.chunks.get(key);
+        if (!pending && this.chunks.size >= 8) throw new Error('Too many incomplete BLE messages');
+        if (!pending || Date.now() - pending.createdAt > 120_000 || pending.total !== frame.n) {
+          pending = { total: frame.n!, parts: new Map<number, string>(), createdAt: Date.now() };
+          this.chunks.set(key, pending);
+        }
+        pending.parts.set(frame.i!, frame.d);
+        if (pending.parts.size !== pending.total) return;
+        decoded = Buffer.from(
+          Array.from({ length: pending.total }, (_, index) => pending!.parts.get(index) || '').join(''),
+          'base64'
+        ).toString('utf8');
+        this.chunks.delete(key);
+      } else if (!decoded.trim().startsWith('{')) {
+        decoded = Buffer.from(decoded, 'base64').toString('utf8');
+      }
+
+      const raw = decoded;
+      if (raw.length > 4096) throw new Error('Transaction payload is too large');
+      const request = JSON.parse(raw) as { type?: string; signedTx?: string };
+      if (request.type !== 'signed_transaction' || typeof request.signedTx !== 'string' || !ethers.isHexString(request.signedTx)) {
+        throw new Error('Invalid signed transaction request');
+      }
+      if (this.processing.has(event.deviceAddress)) return;
+      this.processing.add(event.deviceAddress);
+
+      try {
+        const transaction = ethers.Transaction.from(request.signedTx);
+        const expectedValue = ethers.parseEther(metadata.amount);
+        if (
+          transaction.type !== 2 ||
+          transaction.chainId !== 84532n ||
+          !transaction.from ||
+          !transaction.to ||
+          ethers.getAddress(transaction.to) !== ethers.getAddress(metadata.walletAddress) ||
+          transaction.value !== expectedValue ||
+          transaction.data !== '0x' ||
+          !transaction.hash
+        ) {
+          throw new Error('Signed transaction does not match the advertised Base Sepolia ETH payment');
+        }
+
+        const chain = SUPPORTED_CHAINS.base_sepolia;
+        const endpoints = [chain.rpcUrl, ...chain.backupRpcUrls];
+        let receipt: ethers.TransactionReceipt | null = null;
+        let broadcastHash = '';
+        let lastError: unknown;
+        for (const endpoint of endpoints) {
+          const provider = new ethers.JsonRpcProvider(endpoint);
+          try {
+            const network = await provider.getNetwork();
+            if (network.chainId !== 84532n) throw new Error('RPC endpoint is not Base Sepolia');
+            const response = await provider.broadcastTransaction(request.signedTx);
+            if (response.hash.toLowerCase() !== transaction.hash.toLowerCase()) {
+              throw new Error('RPC returned a transaction hash that differs from the signed payload');
+            }
+            broadcastHash = response.hash;
+            receipt = await response.wait(1, 120_000);
+            if (receipt?.status !== 1) throw new Error('Transaction did not receive a successful Base Sepolia receipt');
+            break;
+          } catch (error) {
+            lastError = error;
+            if (broadcastHash) break;
+          } finally {
+            await provider.destroy();
+          }
+        }
+        if (!receipt || receipt.status !== 1 || !broadcastHash) {
+          throw lastError instanceof Error ? lastError : new Error('Unable to confirm transaction on Base Sepolia');
+        }
+
+        await this.notify(event.deviceAddress, {
+          type: 'transaction_confirmation',
+          transactionHash: broadcastHash,
+          confirmed: true,
+          blockNumber: receipt.blockNumber
+        });
+        logger.info('[BLE Receiver] Transaction confirmed', { transactionHash: broadcastHash });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error('[BLE Receiver] Transaction rejected or failed:', message);
+        await this.notify(event.deviceAddress, { type: 'error', message });
+      } finally {
+        this.processing.delete(event.deviceAddress);
+      }
+    } catch (error) {
+      logger.warn('[BLE Receiver] Invalid BLE frame:', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async notify(deviceAddress: string, payload: Record<string, unknown>): Promise<void> {
+    if (!this.module) return;
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+    await this.module.sendNotification(deviceAddress, encoded);
+  }
+
+  static getUuids(): { service: string; characteristic: string } {
+    return { service: SERVICE_UUID, characteristic: CHARACTERISTIC_UUID };
+  }
+}

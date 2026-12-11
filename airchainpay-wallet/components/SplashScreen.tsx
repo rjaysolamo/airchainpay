@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -26,12 +26,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   const chainIconsAnim = useRef(new Animated.Value(0)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    // Start the animation sequence
-    startAnimationSequence();
-  }, []);
-
-  const startAnimationSequence = () => {
+  const startAnimationSequence = useCallback(() => {
     // Start glow animation (continuous)
     Animated.loop(
       Animated.sequence([
@@ -92,7 +87,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
     ]).start(() => {
       onFinish();
     });
-  };
+  }, [chainIconsAnim, glowAnim, logoRotateAnim, logoScaleAnim, onFinish, textFadeAnim]);
+
+  useEffect(() => {
+    startAnimationSequence();
+  }, [startAnimationSequence]);
 
   const logoRotation = logoRotateAnim.interpolate({
     inputRange: [0, 1],
