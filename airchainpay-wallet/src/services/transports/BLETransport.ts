@@ -4,14 +4,17 @@ import { logger } from '../../utils/Logger';
 import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, BLEPaymentData, SupportedToken } from '../../bluetooth/BluetoothManager';
 import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
 import { BLEError } from '../../utils/ErrorClasses';
-import { PaymentRequest } from '../PaymentService';
 import { Device } from 'react-native-ble-plx';
 import { ethers } from 'ethers';
 import { createEnvelope, parseEnvelope } from './BLEEnvelope';
 import { BLESecurity } from '../../utils/crypto/BLESecurity';
 import { BLEAdvertisingMonitor } from '../../bluetooth/BLEAdvertisingMonitor';
 
-export interface BLEPaymentRequest extends PaymentRequest {
+export interface BLEPaymentRequest {
+  to: string;
+  amount: string;
+  chainId: string;
+  transport: 'ble';
   device: Device;
 }
 
