@@ -234,7 +234,7 @@ export const OfflineTransactionExpiryWarning: React.FC<OfflineTransactionExpiryW
           
           <View style={styles.actionButtons}>
             <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: colors.primary }]}
+              style={[styles.actionButton, { backgroundColor: colors.buttonPrimary }]}
               onPress={() => showTransactionDetails(warning.details.transactionId)}
             >
               <Text style={[styles.actionButtonText, { color: colors.background }]}>
