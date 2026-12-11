@@ -1,14 +1,14 @@
-// Enhanced BLETransport implementing the complete BLE payment flow:
-// Actor → Scan → Connect → Send Payment → Get Transaction Hash → Advertiser Receives Token → Advertiser Advertises
-import { logger } from '../../utils/Logger';
-import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, BLEPaymentData, SupportedToken } from '../../bluetooth/BluetoothManager';
-import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
-import { BLEError } from '../../utils/ErrorClasses';
+import { Buffer } from 'buffer';
 import { Device } from 'react-native-ble-plx';
 import { ethers } from 'ethers';
-import { createEnvelope, parseEnvelope } from './BLEEnvelope';
-import { BLESecurity } from '../../utils/crypto/BLESecurity';
-import { BLEAdvertisingMonitor } from '../../bluetooth/BLEAdvertisingMonitor';
+import { logger } from '../../utils/Logger';
+import {
+  BluetoothManager,
+  AIRCHAINPAY_SERVICE_UUID,
+  AIRCHAINPAY_CHARACTERISTIC_UUID
+} from '../../bluetooth/BluetoothManager';
+import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
+import { SUPPORTED_CHAINS } from '../../constants/AppConfig';
 
 export interface BLEPaymentRequest {
   to: string;
@@ -18,427 +18,208 @@ export interface BLEPaymentRequest {
   device: Device;
 }
 
-export interface IPaymentTransport<RequestType, ResultType> {
-  send(txData: RequestType): Promise<ResultType>;
-}
-
 export interface EnhancedPaymentResult {
-  status: 'sent' | 'failed' | 'pending' | 'confirmed' | 'advertising' | 'queued';
+  status: 'confirmed';
   transport: 'ble';
-  deviceId?: string;
+  deviceId: string;
   deviceName?: string;
-  transactionHash?: string;
-  paymentConfirmed?: boolean;
-  advertiserAdvertising?: boolean;
-  message?: string;
+  transactionHash: string;
+  paymentConfirmed: true;
   timestamp: number;
-  metadata?: any;
-  transactionId?: string;
+  metadata: { to: string; amount: string; chainId: string };
 }
 
-export class BLETransport implements IPaymentTransport<BLEPaymentRequest, EnhancedPaymentResult> {
-  private bluetoothManager: BluetoothManager;
-  private walletManager: MultiChainWalletManager;
-  private security: BLESecurity;
-  private sessionId: string | null = null;
-  private expectedTransactionHash: string | null = null;
-  private monitor = BLEAdvertisingMonitor.getInstance();
+export class BLETransport {
+  private bluetoothManager = BluetoothManager.getInstance();
+  private walletManager = MultiChainWalletManager.getInstance();
 
-  constructor() {
-    this.bluetoothManager = BluetoothManager.getInstance();
-    this.walletManager = MultiChainWalletManager.getInstance();
-    this.security = BLESecurity.getInstance();
-  }
+  async send(request: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
+    const { to, amount, chainId, device } = request;
+    if (chainId !== 'base_sepolia' || !ethers.isAddress(to)) {
+      throw new Error('A valid Base Sepolia recipient is required');
+    }
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(amount) || ethers.parseEther(amount) <= 0n) {
+      throw new Error('Enter a positive ETH amount with up to 18 decimal places');
+    }
+    if (!device?.id) throw new Error('A BLE receiver must be selected');
 
-  async send(txData: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
+    const chain = SUPPORTED_CHAINS[chainId];
+    const provider = new ethers.JsonRpcProvider(chain.rpcUrl);
     try {
-      this.expectedTransactionHash = null;
-      this.sessionId = null;
-      logger.info('[BLETransport] Starting enhanced BLE payment flow', txData);
-      
-      // Extract payment data
-      const { to, amount, chainId, device } = txData;
+      const network = await provider.getNetwork();
+      if (network.chainId !== 84532n) throw new Error('RPC endpoint is not Base Sepolia');
 
-      if (!to || !amount || !chainId) {
-        throw new Error('Missing required payment fields: to, amount, chainId');
+      if (!this.bluetoothManager.isBleAvailable() || !(await this.bluetoothManager.isBluetoothEnabled())) {
+        throw new Error('Bluetooth is unavailable or disabled');
       }
-      if (chainId !== 'base_sepolia') {
-        throw new Error('Only Base Sepolia is supported');
-      }
-      if (!ethers.isAddress(to) || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
-        throw new Error('Invalid Base Sepolia ETH payment details');
-      }
-      
-      if (!device || !device.id) {
-        throw new Error('Missing BLE device information');
+      let connected = device;
+      if (!this.bluetoothManager.isDeviceConnected(device.id)) {
+        connected = await this.bluetoothManager.connectToDevice(device);
       }
 
-      // A signed native-ETH transfer can be exchanged over BLE, but settlement
-      // requires an online Base Sepolia RPC endpoint. Never report an offline
-      // queued transfer as a completed payment.
-      const isOnline = await this.checkNetworkStatus(chainId);
-      if (!isOnline) {
-        throw new Error('Base Sepolia is offline. Bluetooth can transfer the signed transaction, but settlement requires internet access.');
-      }
-      
-      // Step 1: Check BLE availability and Bluetooth state
-      await this.checkBLEAvailability();
-      
-      // Step 2: Connect to device (if not already connected)
-      await this.connectToDevice(device);
-      
-      // Subscribe before writing: a fast receiver may respond immediately.
-      const confirmation = await this.subscribeForEnvelope(
-        device,
-        (env) => env.type === 'transaction_confirmation',
-        'Transaction confirmation timeout'
+      const metadataCharacteristic = await connected.readCharacteristicForService(
+        AIRCHAINPAY_SERVICE_UUID,
+        AIRCHAINPAY_CHARACTERISTIC_UUID
       );
-      const advertising = await this.subscribeForEnvelope(
-        device,
-        (env) => env.type === 'advertiser_confirmation',
-        'Advertiser confirmation timeout'
-      );
-
-      let transactionResult: { transactionHash: string; paymentConfirmed: boolean };
-      let advertisingResult: { advertiserAdvertising: boolean };
-      try {
-        await this.sendPaymentData(device, txData);
-        const payload = await confirmation.wait;
-        transactionResult = {
-          transactionHash: payload?.transactionHash || '',
-          paymentConfirmed: payload?.confirmed === true
-        };
-        const expectedHash = String(this.expectedTransactionHash ?? '');
-        if (!expectedHash || transactionResult.transactionHash.toLowerCase() !== expectedHash.toLowerCase()) {
-          throw new Error('Receiver confirmation does not match the transaction signed by this wallet');
-        }
-        await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
-        const advertiserPayload = await advertising.wait;
-        advertisingResult = { advertiserAdvertising: advertiserPayload?.advertising === true };
-      } finally {
-        confirmation.cancel();
-        advertising.cancel();
+      if (!metadataCharacteristic.value) throw new Error('Receiver did not provide its payment details');
+      const receiver = JSON.parse(Buffer.from(metadataCharacteristic.value, 'base64').toString('utf8')) as {
+        walletAddress?: string;
+        amount?: string;
+        token?: string;
+        chainId?: string;
+      };
+      if (
+        receiver.token !== 'ETH' ||
+        receiver.chainId !== 'base_sepolia' ||
+        !receiver.walletAddress ||
+        !ethers.isAddress(receiver.walletAddress) ||
+        ethers.getAddress(receiver.walletAddress) !== ethers.getAddress(to) ||
+        receiver.amount !== amount
+      ) {
+        throw new Error('Receiver details changed or do not match the payment confirmation');
       }
-      
-      logger.info('[BLETransport] Complete BLE payment flow finished', {
-        deviceId: device.id,
-        transactionHash: transactionResult.transactionHash,
-        paymentConfirmed: transactionResult.paymentConfirmed,
-        advertiserAdvertising: advertisingResult.advertiserAdvertising
-      });
-      
+
+      const from = await this.walletManager.getWalletAddress();
+      const value = ethers.parseEther(amount);
+      const [nonce, feeData, estimatedGas, balance] = await Promise.all([
+        provider.getTransactionCount(from, 'pending'),
+        provider.getFeeData(),
+        provider.estimateGas({ from, to, value, data: '0x' }),
+        provider.getBalance(from, 'pending')
+      ]);
+      if (feeData.maxFeePerGas === null || feeData.maxPriorityFeePerGas === null) {
+        throw new Error('Base Sepolia did not provide EIP-1559 fee data');
+      }
+      const gasLimit = (estimatedGas * 120n) / 100n;
+      const requiredBalance = value + gasLimit * feeData.maxFeePerGas;
+      if (balance < requiredBalance) {
+        throw new Error('Insufficient Base Sepolia ETH for the payment and maximum network fee');
+      }
+
+      const signedTx = await this.walletManager.signTransaction({
+        type: 2,
+        chainId: 84532,
+        nonce,
+        to: ethers.getAddress(to),
+        value,
+        data: '0x',
+        gasLimit,
+        maxFeePerGas: feeData.maxFeePerGas,
+        maxPriorityFeePerGas: feeData.maxPriorityFeePerGas
+      }, chainId);
+      const signed = ethers.Transaction.from(signedTx);
+      if (
+        !signed.hash ||
+        signed.chainId !== 84532n ||
+        signed.from !== ethers.getAddress(from) ||
+        signed.to !== ethers.getAddress(to) ||
+        signed.value !== value ||
+        signed.data !== '0x'
+      ) {
+        throw new Error('Locally signed transaction failed validation');
+      }
+
+      const response = await this.waitForReceiverConfirmation(connected, signed.hash, signedTx);
+      if (response.type === 'error') throw new Error(response.message || 'Receiver rejected the transaction');
+      if (
+        response.type !== 'transaction_confirmation' ||
+        response.confirmed !== true ||
+        typeof response.transactionHash !== 'string' ||
+        response.transactionHash.toLowerCase() !== signed.hash.toLowerCase()
+      ) {
+        throw new Error('Receiver response does not match the locally signed transaction');
+      }
+
+      const receipt = await provider.waitForTransaction(signed.hash, 1, 120_000);
+      if (!receipt || receipt.status !== 1) {
+        throw new Error('Transaction was not confirmed successfully on Base Sepolia');
+      }
+      const mined = await provider.getTransaction(signed.hash);
+      if (
+        !mined ||
+        mined.chainId !== 84532n ||
+        !mined.to ||
+        ethers.getAddress(mined.to) !== ethers.getAddress(to) ||
+        mined.value !== value ||
+        mined.data !== '0x'
+      ) {
+        throw new Error('Mined transaction does not match the confirmed payment');
+      }
+
       return {
         status: 'confirmed',
         transport: 'ble',
-        transactionId: transactionResult.transactionHash,
-        message: 'BLE payment completed successfully',
-        timestamp: Date.now(),
         deviceId: device.id,
         deviceName: device.name || device.localName || undefined,
-        transactionHash: transactionResult.transactionHash,
-        paymentConfirmed: transactionResult.paymentConfirmed,
-        advertiserAdvertising: advertisingResult.advertiserAdvertising
+        transactionHash: signed.hash,
+        paymentConfirmed: true,
+        timestamp: Date.now(),
+        metadata: { to: ethers.getAddress(to), amount, chainId }
       };
-    } catch (error: unknown) {
-      logger.error('[BLETransport] BLE payment failed:', error);
-      throw new Error(`BLE payment failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /**
-   * Check if network is online for the specified chain
-   */
-  private async checkNetworkStatus(chainId: string): Promise<boolean> {
-    try {
-      return await this.walletManager.checkNetworkStatus(chainId);
-    } catch (error: unknown) {
-      logger.warn('[BLETransport] Failed to check network status:', error);
-      return false;
-    }
-  }
-
-  /**
-   * Step 1: Check BLE availability and Bluetooth state
-   */
-  private async checkBLEAvailability(): Promise<void> {
-    if (!this.bluetoothManager.isBleAvailable()) {
-      throw new BLEError('BLE not available on this device');
-    }
-    
-    const isBluetoothEnabled = await this.bluetoothManager.isBluetoothEnabled();
-    if (!isBluetoothEnabled) {
-      throw new BLEError('Bluetooth is not enabled');
-    }
-    
-    logger.info('[BLETransport] BLE availability check passed');
-  }
-
-  /**
-   * Step 2: Connect to device (if not already connected)
-   */
-  private async connectToDevice(device: Device): Promise<void> {
-    const isConnected = this.bluetoothManager.isDeviceConnected(device.id);
-    if (!isConnected) {
-      logger.info('[BLETransport] Connecting to device:', device.id);
-      await this.bluetoothManager.connectToDevice(device);
-      logger.info('[BLETransport] Successfully connected to device:', device.id);
-      // Initiate key exchange after connect
-      await this.runKeyExchange(device);
-    } else {
-      logger.info('[BLETransport] Already connected to device:', device.id);
-    }
-  }
-
-  private async runKeyExchange(device: Device): Promise<void> {
-    try {
-      const init = await this.security.initiateKeyExchange(device.id);
-      const initEnvelope = createEnvelope('payment_request', init, init.sessionId, '0', '');
-      const pendingResponse = await this.subscribeForEnvelope(
-        device,
-        (env) => env.type === 'payment_request' && env.payload?.type === 'key_exchange_response',
-        'Key exchange response timeout'
-      );
-
-      try {
-        await this.bluetoothManager.sendDataToDevice(
-          device.id,
-          AIRCHAINPAY_SERVICE_UUID,
-          AIRCHAINPAY_CHARACTERISTIC_UUID,
-          JSON.stringify(initEnvelope)
-        );
-        const response = await pendingResponse.wait;
-        const confirm = await this.security.processKeyExchangeResponse(response);
-        const confirmEnvelope = createEnvelope('payment_request', confirm, confirm.sessionId, '0', '');
-        await this.bluetoothManager.sendDataToDevice(
-          device.id,
-          AIRCHAINPAY_SERVICE_UUID,
-          AIRCHAINPAY_CHARACTERISTIC_UUID,
-          JSON.stringify(confirmEnvelope)
-        );
-
-        await this.security.processKeyExchangeConfirm(confirm);
-        this.sessionId = confirm.sessionId;
-        logger.info('[BLETransport] Key exchange completed', { sessionId: this.sessionId });
-      } finally {
-        pendingResponse.cancel();
-      }
     } catch (error) {
-      this.sessionId = null;
-      throw new Error(`BLE secure key exchange failed: ${error instanceof Error ? error.message : String(error)}`);
+      logger.error('[BLETransport] Payment failed:', error);
+      throw new Error(\`BLE payment failed: \${error instanceof Error ? error.message : String(error)}\`);
+    } finally {
+      await provider.destroy();
     }
   }
 
-  private async subscribeForEnvelope(
+  private async waitForReceiverConfirmation(
     device: Device,
-    matches: (envelope: ReturnType<typeof parseEnvelope<any>>) => boolean,
-    timeoutMessage: string
-  ): Promise<{ wait: Promise<any>; cancel: () => void }> {
-    let resolveResponse: (payload: any) => void = () => {};
-    let rejectResponse: (error: Error) => void = () => {};
-    let timeout: ReturnType<typeof setTimeout> | null = null;
-
-    const wait = new Promise<any>((resolve, reject) => {
-      resolveResponse = resolve;
-      rejectResponse = reject;
-    });
-
+    expectedHash: string,
+    signedTx: string
+  ): Promise<{ type: string; transactionHash?: string; confirmed?: boolean; message?: string }> {
     const listener = await this.bluetoothManager.listenForData(
       device.id,
       AIRCHAINPAY_SERVICE_UUID,
       AIRCHAINPAY_CHARACTERISTIC_UUID,
       (data) => {
-        try {
-          const envelope = parseEnvelope<any>(data);
-          if (matches(envelope)) {
-            resolveResponse(envelope.payload);
-          }
-        } catch {
-          // Ignore unrelated or malformed messages on the shared BLE channel.
-        }
+        void data;
       }
     );
+    listener.remove();
 
-    timeout = setTimeout(() => rejectResponse(new Error(timeoutMessage)), 30000);
-    const cancel = () => {
-      if (timeout) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let subscription: { remove: () => void } | null = null;
+      const timeout = setTimeout(() => finish(new Error('Receiver confirmation timed out')), 150_000);
+      const finish = (error?: Error, value?: { type: string; transactionHash?: string; confirmed?: boolean; message?: string }) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
-        timeout = null;
-      }
-      listener.remove();
-    };
+        subscription?.remove();
+        if (error) reject(error);
+        else if (value) resolve(value);
+      };
 
-    return { wait: wait.finally(cancel), cancel };
-  }
-
-  /**
-   * Step 3: Send payment data
-   */
-  private async sendPaymentData(device: Device, txData: BLEPaymentRequest): Promise<void> {
-    const { to, amount, chainId } = txData;
-    if (chainId !== 'base_sepolia') {
-      throw new Error('BLE proof of concept supports native ETH on Base Sepolia only');
-    }
-
-    // The sender builds and signs the transaction locally. Only the signed
-    // transaction is sent over BLE; the receiver never receives the private key.
-    const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
-    const network = await provider.getNetwork();
-    if (network.chainId !== 84532n) {
-      throw new Error('Configured RPC endpoint is not Base Sepolia');
-    }
-    const from = await this.walletManager.getWalletAddress();
-    const value = ethers.parseEther(amount);
-    const [nonce, feeData, gasLimit] = await Promise.all([
-      provider.getTransactionCount(from, 'pending'),
-      provider.getFeeData(),
-      provider.estimateGas({ from, to, value })
-    ]);
-    if (feeData.maxFeePerGas === null || feeData.maxPriorityFeePerGas === null) {
-      throw new Error('Base Sepolia did not return EIP-1559 fee data');
-    }
-    const signedTx = await this.walletManager.signTransaction({
-      type: 2,
-      chainId: 84532,
-      nonce,
-      to,
-      value,
-      data: '0x',
-      gasLimit: gasLimit * 12n / 10n,
-      maxFeePerGas: feeData.maxFeePerGas,
-      maxPriorityFeePerGas: feeData.maxPriorityFeePerGas
-    }, chainId);
-    const parsedSignedTransaction = ethers.Transaction.from(signedTx);
-    if (!parsedSignedTransaction.hash) {
-      throw new Error('Wallet did not produce a valid signed transaction');
-    }
-    this.expectedTransactionHash = parsedSignedTransaction.hash;
-
-    const sessionId = this.sessionId;
-    if (!sessionId || !this.security.isSessionValid(sessionId)) {
-      throw new Error('BLE secure session is not authenticated');
-    }
-    const encryptedPayload = await this.security.encryptPaymentData(sessionId, {
-      to: ethers.getAddress(to),
-      amount,
-      chainId,
-      metadata: {
-        type: 'signed_transaction',
-        from: ethers.getAddress(from),
-        chainId: 84532,
-        signedTx
-      },
-      timestamp: Date.now()
-    });
-    const envelope = createEnvelope('payment_request', encryptedPayload, sessionId, encryptedPayload.nonce, encryptedPayload.hmac);
-
-    // Send envelope JSON via BLE, chunking if large
-    const json = JSON.stringify(envelope);
-    const base64 = Buffer.from(json, 'utf8').toString('base64');
-    const useChunking = base64.length > 4096; // align with BluetoothManager threshold
-
-    this.monitor.startMonitoring({ sessionId, deviceName: device.name || device.id, mode: 'secure' });
-    if (useChunking && (this.bluetoothManager as any).sendLargeDataToDevice) {
-      await (this.bluetoothManager as any).sendLargeDataToDevice(
+      void this.bluetoothManager.listenForData(
         device.id,
         AIRCHAINPAY_SERVICE_UUID,
         AIRCHAINPAY_CHARACTERISTIC_UUID,
-        base64
-      );
-    } else {
-      await this.bluetoothManager.sendDataToDevice(
-      device.id,
-      AIRCHAINPAY_SERVICE_UUID,
-      AIRCHAINPAY_CHARACTERISTIC_UUID,
-        json
-      );
-    }
-    
-    logger.info('[BLETransport] Payment data sent successfully', {
-      deviceId: device.id,
-      amount,
-      chainId,
-      size: json.length,
-      type: 'payment_request',
-      sessionId
+        (data) => {
+          try {
+            const message = JSON.parse(data) as { type?: string; transactionHash?: string; confirmed?: boolean; message?: string };
+            if (message.type === 'transaction_confirmation' || message.type === 'error') {
+              finish(undefined, {
+                type: message.type,
+                transactionHash: message.transactionHash,
+                confirmed: message.confirmed,
+                message: message.message
+              });
+            }
+          } catch {
+            // Ignore malformed BLE notifications.
+          }
+        }
+      ).then((value) => {
+        subscription = value;
+        void this.bluetoothManager.sendDataToDevice(
+          device.id,
+          AIRCHAINPAY_SERVICE_UUID,
+          AIRCHAINPAY_CHARACTERISTIC_UUID,
+          JSON.stringify({ type: 'signed_transaction', signedTx })
+        ).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
+      }).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
     });
-    this.monitor.recordSuccessMetrics(sessionId, base64.length);
-    this.monitor.stopMonitoring(sessionId);
   }
-
-  /**
-   * Verify the received transaction hash against Base Sepolia RPC.
-   * A BLE message alone is never proof that a payment settled.
-   */
-  private async verifyBaseSepoliaTransfer(
-    transactionHash: string,
-    recipient: string,
-    amount: string
-  ): Promise<void> {
-    if (!ethers.isHexString(transactionHash, 32)) {
-      throw new Error('Receiver returned an invalid transaction hash');
-    }
-
-    const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
-    const network = await provider.getNetwork();
-    if (network.chainId !== 84532n) {
-      throw new Error('Configured RPC endpoint is not Base Sepolia');
-    }
-    const transaction = await provider.getTransaction(transactionHash);
-    if (!transaction) {
-      throw new Error('Transaction not found on Base Sepolia');
-    }
-
-    if (
-      Number(transaction.chainId) !== 84532 ||
-      !transaction.to ||
-      ethers.getAddress(transaction.to) !== ethers.getAddress(recipient) ||
-      transaction.value !== ethers.parseEther(amount)
-    ) {
-      throw new Error('On-chain transaction does not match the requested Base Sepolia ETH payment');
-    }
-
-    const receipt = await provider.getTransactionReceipt(transactionHash);
-    if (!receipt || receipt.status !== 1) {
-      throw new Error('Base Sepolia transaction is not successfully confirmed');
-    }
-  }
-
-  /**
-   * Start advertising as payment receiver
-   */
-  async startAdvertisingAsReceiver(): Promise<void> {
-    try {
-      if (!this.bluetoothManager.isAdvertisingSupported()) {
-        throw new Error('BLE advertising not supported on this device');
-      }
-      
-      const walletAddress = await this.walletManager.getWalletAddress();
-      const paymentData: BLEPaymentData = {
-        walletAddress,
-        amount: '0',
-        token: 'ETH' as SupportedToken,
-        timestamp: Date.now()
-      };
-      
-      await this.bluetoothManager.startAdvertising(paymentData);
-      logger.info('[BLETransport] Started advertising as payment receiver');
-      
-    } catch (error) {
-      logger.error('[BLETransport] Failed to start advertising:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Stop advertising
-   */
-  async stopAdvertising(): Promise<void> {
-    try {
-      await this.bluetoothManager.stopAdvertising();
-      logger.info('[BLETransport] Stopped advertising');
-    } catch (error) {
-      logger.error('[BLETransport] Failed to stop advertising:', error);
-      throw error;
-    }
-  }
-} 
+}
