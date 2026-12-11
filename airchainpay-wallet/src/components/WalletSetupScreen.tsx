@@ -18,7 +18,7 @@ import { logger } from '../utils/Logger';
 import { AnimatedCard, AnimatedButton } from '../../components/AnimatedComponents';
 import { Colors, getChainColor, getChainGradient } from '../../constants/Colors';
 import { useThemeContext } from '../../hooks/useThemeContext';
-import { useSelectedChain } from '../components/ChainSelector';
+import { DEFAULT_CHAIN_ID } from '../constants/AppConfig';
 import { WalletBackupScreen } from './WalletBackupScreen';
 import { WalletError, BLEError, TransactionError } from '../utils/ErrorClasses';
 
@@ -50,7 +50,7 @@ export default function WalletSetupScreen({
   const colors = Colors[theme];
   
   // Chain context
-  const { selectedChain } = useSelectedChain();
+  const selectedChain = DEFAULT_CHAIN_ID;
   const chainColor = getChainColor(selectedChain);
   const chainGradient = getChainGradient(selectedChain);
 
