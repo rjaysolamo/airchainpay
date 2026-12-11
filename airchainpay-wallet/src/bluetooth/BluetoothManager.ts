@@ -8,12 +8,9 @@ export const AIRCHAINPAY_SERVICE_UUID = '0000abcd-0000-1000-8000-00805f9b34fb';
 export const AIRCHAINPAY_CHARACTERISTIC_UUID = '0000abce-0000-1000-8000-00805f9b34fb';
 export const AIRCHAINPAY_DEVICE_PREFIX = 'AirChainPay';
 
-// Supported tokens for BLE advertising
+// This proof of concept transfers native ETH only.
 export const SUPPORTED_TOKENS = {
-  USDC: { symbol: 'USDC', decimals: 6 },
-  USDT: { symbol: 'USDT', decimals: 6 },
-  ETH: { symbol: 'ETH', decimals: 18 },
-  CORE: { symbol: 'CORE', decimals: 18 }
+  ETH: { symbol: 'ETH', decimals: 18 }
 } as const;
 
 export type SupportedToken = keyof typeof SUPPORTED_TOKENS;
