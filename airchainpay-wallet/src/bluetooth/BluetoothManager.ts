@@ -103,7 +103,7 @@ export class BluetoothManager {
   private advertisingTimeout: NodeJS.Timeout | null = null;
   private isScanning: boolean = false;
   private static readonly CONFIG = {
-    CHUNK_PAYLOAD_SIZE: 160, // bytes of base64 per write
+    CHUNK_PAYLOAD_SIZE: 80, // keeps framed writes below the negotiated 247-byte MTU
     LARGE_MESSAGE_THRESHOLD: 4096, // bytes
     CONNECT_TIMEOUT_MS: 10000,
     WRITE_TIMEOUT_MS: 5000,
@@ -1695,10 +1695,16 @@ export class BluetoothManager {
       
       this.notifyConnectionChange(device.id, ConnectionStatus.CONNECTING);
       // Enforce connect timeout
-      const connectedDevice = await Promise.race([
+      let connectedDevice = await Promise.race([
         device.connect(),
         new Promise<Device>((_, reject) => setTimeout(() => reject(new BluetoothError('Connect timeout', 'CONNECT_TIMEOUT')), BluetoothManager.CONFIG.CONNECT_TIMEOUT_MS))
       ]) as Device;
+      if (Platform.OS === 'android') {
+        connectedDevice = await connectedDevice.requestMTU(247);
+        if ((connectedDevice.mtu || 23) < 247) {
+          throw new BluetoothError('This BLE connection could not negotiate the required 247-byte MTU', 'MTU_TOO_SMALL');
+        }
+      }
       await connectedDevice.discoverAllServicesAndCharacteristics();
       
       this.connectedDevices.set(device.id, {
