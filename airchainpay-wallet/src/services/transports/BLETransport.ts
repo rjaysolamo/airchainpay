@@ -171,7 +171,7 @@ export class BLETransport {
       };
     } catch (error) {
       logger.error('[BLETransport] Payment failed:', error);
-      throw new Error(\`BLE payment failed: \${error instanceof Error ? error.message : String(error)}\`);
+      throw new Error(`BLE payment failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       await provider.destroy();
     }
