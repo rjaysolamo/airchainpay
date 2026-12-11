@@ -63,10 +63,7 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
       val adapter = bluetoothManager?.adapter
         ?: throw IllegalStateException("Bluetooth adapter is unavailable")
       if (!adapter.isEnabled) throw IllegalStateException("Bluetooth is disabled")
-      if (gattServer != null) {
-        promise.resolve(true)
-        return
-      }
+      if (gattServer != null) stopServerInternal()
       metadata = receiverMetadata
       previousDeviceName = adapter.name
       adapter.name = deviceName.take(248)
@@ -145,8 +142,8 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
     connectedDevices.clear()
     try {
       val adapter = bluetoothManager?.adapter
-      if (adapter != null && previousDeviceName != null && hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
-        adapter.name = previousDeviceName
+      if (adapter != null && hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
+        previousDeviceName?.let { adapter.name = it }
       }
     } catch (_: Exception) {}
     previousDeviceName = null
