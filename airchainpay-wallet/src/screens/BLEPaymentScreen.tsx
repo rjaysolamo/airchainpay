@@ -89,7 +89,7 @@ export default function BLEPaymentScreen() {
   }, [blePaymentService]);
 
   // Handle device selection from scanner
-  const handleDeviceSelect = useCallback(async (device: Device, paymentData?: BLEPaymentData) => {
+  const handleDeviceSelect = useCallback(async (device: Device) => {
     try {
       setErrorMessage(null);
       setStatusText('Connecting and reading receiver details...');
