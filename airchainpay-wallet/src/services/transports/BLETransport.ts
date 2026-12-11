@@ -119,7 +119,20 @@ export class BLETransport {
         throw new Error('Locally signed transaction failed validation');
       }
 
-      const response = await this.waitForReceiverConfirmation(connected, signedTx);
+      let response: { type: string; transactionHash?: string; confirmed?: boolean; message?: string };
+      try {
+        response = await this.waitForReceiverConfirmation(connected, signedTx);
+      } catch (error) {
+        // The receiver may have broadcast and confirmed the transaction even if
+        // its BLE notification was lost. The locally derived hash is authoritative.
+        const recoveredReceipt = await provider.waitForTransaction(signed.hash, 1, 120_000);
+        if (!recoveredReceipt || recoveredReceipt.status !== 1) throw error;
+        response = {
+          type: 'transaction_confirmation',
+          transactionHash: signed.hash,
+          confirmed: true
+        };
+      }
       if (response.type === 'error') throw new Error(response.message || 'Receiver rejected the transaction');
       if (
         response.type !== 'transaction_confirmation' ||
