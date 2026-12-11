@@ -370,7 +370,7 @@ export class BluetoothManager {
    * Check if advertising is supported
    */
   isAdvertisingSupported(): boolean {
-    return Platform.OS === 'android' && this.advertiser !== null;
+    return Platform.OS === 'android' && !!NativeModules.AirChainPayGattServer;
   }
 
   /**
