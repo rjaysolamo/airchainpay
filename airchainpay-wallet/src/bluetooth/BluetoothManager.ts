@@ -103,7 +103,7 @@ export class BluetoothManager {
   private advertisingTimeout: NodeJS.Timeout | null = null;
   private isScanning: boolean = false;
   private static readonly CONFIG = {
-    CHUNK_PAYLOAD_SIZE: 80, // keeps framed writes below the negotiated 247-byte MTU
+    CHUNK_PAYLOAD_SIZE: 60, // keeps frames within common 185-byte iOS MTU as well
     LARGE_MESSAGE_THRESHOLD: 4096, // bytes
     CONNECT_TIMEOUT_MS: 10000,
     WRITE_TIMEOUT_MS: 5000,
