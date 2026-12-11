@@ -275,7 +275,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
    */
   private async sendPaymentData(device: Device, txData: BLEPaymentRequest): Promise<void> {
     const { to, amount, chainId } = txData;
-    if (chainId !== 'base_sepolia' || txData.token) {
+    if (chainId !== 'base_sepolia') {
       throw new Error('BLE proof of concept supports native ETH on Base Sepolia only');
     }
 
