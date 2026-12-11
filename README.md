@@ -14,14 +14,14 @@ AirChainPay is a minimal mobile proof of concept for transferring a signed nativ
 
 ## Current implementation status
 
-The repository has been reduced to this flow, but the two-phone transfer is **not yet proven**. The current BLE advertiser only handles discovery; the receiver still needs a GATT peripheral service that accepts the sender's write and returns a notification. Until that receiver service is implemented and tested on two physical Android devices, do not treat the transfer flow as working.
+The Android app now includes a native GATT peripheral server. The receiver accepts framed BLE writes, reads a receiver payment quote, validates the signed native-ETH transaction, broadcasts the exact signed bytes to Base Sepolia, and notifies the sender after a successful receipt. The sender independently verifies the transaction and receipt. This implementation has not yet been verified on two physical devices; do not treat the POC as proven until that device test passes.
 
 ## Deliberate scope
 
 - Network: Base Sepolia (chain ID 84532) only.
 - Asset: native ETH only.
 - Wallet: the mobile app signs locally; private keys never leave the sender's device.
-- Transport: BLE only for the transfer proof.
+- Transport: Android BLE central + native GATT peripheral for the transfer proof. The receiver currently requires Android; iOS receiver mode is not implemented.
 - No Rust wallet core, relay server, Solidity contract, escrow, ERC-20, multi-chain routing, or offline transaction queue.
 
 A standard EOA-to-EOA native ETH transfer needs no Solidity contract. A relay is also unnecessary: the receiving phone can submit the signed transaction directly to the network RPC.
