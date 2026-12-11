@@ -7,6 +7,7 @@ export interface ChainConfig {
   name: string;
   chainId: number;
   rpcUrl: string;
+  backupRpcUrls?: string[];
   nativeCurrency: {
     name: string;
     symbol: string;
@@ -27,6 +28,7 @@ export const SUPPORTED_CHAINS: Record<string, ChainConfig> = {
     name: 'Base Sepolia',
     chainId: 84532,
     rpcUrl: baseSepoliaRpcUrl,
+    backupRpcUrls: ['https://base-sepolia-rpc.publicnode.com'],
     nativeCurrency: {
       name: 'Ethereum',
       symbol: 'ETH',
