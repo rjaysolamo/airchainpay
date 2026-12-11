@@ -1,6 +1,5 @@
 import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
 import { parseEnvelope, createEnvelope } from './transports/BLEEnvelope';
-import { PaymentRequest } from './PaymentService';
 import { logger } from '../utils/Logger';
 import { BLESecurity } from '../utils/crypto/BLESecurity';
 import { ethers } from 'ethers';
@@ -28,21 +27,15 @@ export class BLEReceiverService {
    * Start listening for incoming BLE payment requests on a connected device.
    * This only handles deserialization and validation; execution is handled elsewhere.
    */
-  async listenForPaymentRequests(
-    deviceId: string,
-    onPaymentRequest: (request: PaymentRequest) => void
-  ): Promise<{ remove: () => void }> {
+  async listenForPaymentRequests(deviceId: string): Promise<{ remove: () => void }> {
     const listener = await this.bleManager.listenForData(
       deviceId,
       AIRCHAINPAY_SERVICE_UUID,
       AIRCHAINPAY_CHARACTERISTIC_UUID,
       async (data: string) => {
         try {
-          const request = await this.processRawEnvelope(deviceId, data);
-          if (request) {
-            onPaymentRequest(request);
-            this.monitor.recordSuccessMetrics('no-session', Buffer.byteLength(data, 'utf8'));
-          }
+          await this.processRawEnvelope(deviceId, data);
+          this.monitor.recordSuccessMetrics('no-session', Buffer.byteLength(data, 'utf8'));
         } catch (error) {
           logger.warn('[BLEReceiverService] Failed to process incoming payment request', error);
           this.monitor.recordErrorMetrics('no-session', error as Error, { type: 'payment_request' });
@@ -55,75 +48,49 @@ export class BLEReceiverService {
   }
 
   /**
-   * Process a raw envelope string and return a PaymentRequest if valid.
-   * - Supports compressed payloads (base64 -> Buffer -> TransactionBuilder.deserializeBLEPayment)
-   * - Falls back to JSON payloads for backward compatibility
+   * Process protocol messages. Only encrypted, sender-signed Base Sepolia
+   * native ETH transfers are accepted for settlement.
    */
-  async processRawEnvelope(deviceId: string, raw: string): Promise<PaymentRequest | null> {
+  async processRawEnvelope(deviceId: string, raw: string): Promise<null> {
     const env = parseEnvelope<any>(raw);
     if (env.type !== 'payment_request') {
       return null;
     }
 
-    try {
-      let request: PaymentRequest | null = null;
-
-      if (env.payload && env.payload.type === 'key_exchange_init') {
-        // Create response and send back
-        const response = await this.security.createKeyExchangeResponse(env.payload);
-        const responseEnvelope = createEnvelope('payment_request', response, response.sessionId, '0', '');
-        await this.bleManager.sendDataToDevice(
-          deviceId,
-          AIRCHAINPAY_SERVICE_UUID,
-          AIRCHAINPAY_CHARACTERISTIC_UUID,
-          JSON.stringify(responseEnvelope)
-        );
-        return null;
-      }
-
-      if (env.payload && env.payload.type === 'key_exchange_confirm') {
-        await this.security.processKeyExchangeConfirm(env.payload);
-        return null;
-      }
-
-      if (env.payload && env.payload.type === 'encrypted_payment') {
-        // Validate session/HMAC/nonce and decrypt before accepting any payment.
-        const decrypted = await this.security.decryptPaymentData(env.payload);
-        if (decrypted.metadata?.type === 'signed_transaction') {
-          await this.broadcastSignedBaseSepoliaTransfer(deviceId, {
-            from: decrypted.metadata.from,
-            to: decrypted.to,
-            amount: decrypted.amount,
-            chainId: decrypted.metadata.chainId,
-            signedTx: decrypted.metadata.signedTx
-          });
-          return null;
-        }
-        throw new Error('BLE receiver accepts only signed native ETH transfers on Base Sepolia');
-      } else {
-        throw new Error('Unencrypted or unsupported BLE payment payload');
-      }
-
-      if (!request) {
-        throw new Error('Empty or invalid payment request');
-      }
-
-      // Minimal validation
-      if (!request.to || !request.amount || !request.chainId) {
-        throw new Error('Missing required fields in payment request');
-      }
-
-      logger.info('[BLEReceiverService] Deserialized BLE payment request', {
-        chainId: request.chainId,
-        amount: request.amount,
-        hasToken: Boolean(request.token),
-      });
-
-      return request;
-    } catch (error) {
-      logger.error('[BLEReceiverService] Error deserializing BLE payment request', error);
+    if (env.payload?.type === 'key_exchange_init') {
+      const response = await this.security.createKeyExchangeResponse(env.payload);
+      const responseEnvelope = createEnvelope('payment_request', response, response.sessionId, '0', '');
+      await this.bleManager.sendDataToDevice(
+        deviceId,
+        AIRCHAINPAY_SERVICE_UUID,
+        AIRCHAINPAY_CHARACTERISTIC_UUID,
+        JSON.stringify(responseEnvelope)
+      );
       return null;
     }
+
+    if (env.payload?.type === 'key_exchange_confirm') {
+      await this.security.processKeyExchangeConfirm(env.payload);
+      return null;
+    }
+
+    if (env.payload?.type !== 'encrypted_payment') {
+      throw new Error('Unencrypted or unsupported BLE payment payload');
+    }
+
+    const decrypted = await this.security.decryptPaymentData(env.payload);
+    if (decrypted.metadata?.type !== 'signed_transaction') {
+      throw new Error('BLE receiver accepts only signed native ETH transfers on Base Sepolia');
+    }
+
+    await this.broadcastSignedBaseSepoliaTransfer(deviceId, {
+      from: decrypted.metadata.from,
+      to: decrypted.to,
+      amount: decrypted.amount,
+      chainId: decrypted.metadata.chainId,
+      signedTx: decrypted.metadata.signedTx
+    });
+    return null;
   }
 
   /**
