@@ -14,11 +14,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useThemeContext } from '../../hooks/useThemeContext';
 import { BLEPaymentService } from '../services/BLEPaymentService';
 import { BLETransport } from '../services/transports/BLETransport';
-import { BLEPaymentData, SupportedToken, SUPPORTED_TOKENS } from '../bluetooth/BluetoothManager';
+import { BLEPaymentData, SupportedToken, SUPPORTED_TOKENS, BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
 import { SUPPORTED_CHAINS } from '../constants/AppConfig';
 import { Device } from 'react-native-ble-plx';
 import { Buffer } from 'buffer';
-import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
 import BLEDeviceScanner from '../components/BLEDeviceScanner';
 
 export default function BLEPaymentScreen() {
