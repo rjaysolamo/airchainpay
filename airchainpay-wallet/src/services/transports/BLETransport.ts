@@ -419,7 +419,6 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       deviceId: device.id,
       amount,
       chainId,
-      compressedSize: compressedData.length,
       size: json.length,
       type: 'payment_request',
       sessionId
