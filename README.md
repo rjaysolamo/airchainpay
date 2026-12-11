@@ -2,7 +2,7 @@
 
 AirChainPay is a minimal mobile proof of concept for transferring a signed native ETH transaction between two phones over Bluetooth Low Energy (BLE).
 
-## The proof
+## Intended transfer flow
 
 1. Phone A creates and signs a native ETH transaction locally.
 2. Phone A transfers the signed transaction bytes to Phone B over BLE.
