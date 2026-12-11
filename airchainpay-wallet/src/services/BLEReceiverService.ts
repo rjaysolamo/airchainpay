@@ -31,6 +31,7 @@ export class BLEReceiverService {
   private subscription: { remove: () => void } | null = null;
   private isRunning = false;
   private processing = new Set<string>();
+  private chunks = new Map<string, { total: number; parts: Map<number, string>; createdAt: number }>();
 
   static getInstance(): BLEReceiverService {
     if (!this.instance) this.instance = new BLEReceiverService();
@@ -71,73 +72,117 @@ export class BLEReceiverService {
   }
 
   private async handleWrite(event: GattWriteEvent, metadata: ReceiverMetadata): Promise<void> {
-    if (!this.module || !event.deviceAddress || this.processing.has(event.deviceAddress)) return;
-    this.processing.add(event.deviceAddress);
+    if (!this.module || !event.deviceAddress) return;
     try {
-      const raw = Buffer.from(event.payloadBase64, 'base64').toString('utf8');
+      const wire = Buffer.from(event.payloadBase64, 'base64').toString('utf8');
+      let decoded = wire;
+      let frame: { t?: string; id?: string; i?: number; n?: number; d?: string } | null = null;
+      try {
+        frame = JSON.parse(wire) as typeof frame;
+      } catch {
+        decoded = Buffer.from(wire, 'base64').toString('utf8');
+      }
+      if (frame?.t === 'chunk') {
+        if (
+          typeof frame.id !== 'string' ||
+          !Number.isInteger(frame.i) ||
+          !Number.isInteger(frame.n) ||
+          typeof frame.d !== 'string' ||
+          frame.n! < 1 ||
+          frame.n! > 64 ||
+          frame.i! < 0 ||
+          frame.i! >= frame.n! ||
+          frame.d.length > 80
+        ) {
+          throw new Error('Invalid BLE transaction frame');
+        }
+        const key = \`\${event.deviceAddress}:\${frame.id}\`;
+        let pending = this.chunks.get(key);
+        if (!pending || Date.now() - pending.createdAt > 120_000 || pending.total !== frame.n) {
+          pending = { total: frame.n!, parts: new Map<number, string>(), createdAt: Date.now() };
+          this.chunks.set(key, pending);
+        }
+        pending.parts.set(frame.i!, frame.d);
+        if (pending.parts.size !== pending.total) return;
+        decoded = Buffer.from(
+          Array.from({ length: pending.total }, (_, index) => pending!.parts.get(index) || '').join(''),
+          'base64'
+        ).toString('utf8');
+        this.chunks.delete(key);
+      } else if (!decoded.trim().startsWith('{')) {
+        decoded = Buffer.from(decoded, 'base64').toString('utf8');
+      }
+
+      const raw = decoded;
       if (raw.length > 4096) throw new Error('Transaction payload is too large');
       const request = JSON.parse(raw) as { type?: string; signedTx?: string };
       if (request.type !== 'signed_transaction' || typeof request.signedTx !== 'string' || !ethers.isHexString(request.signedTx)) {
         throw new Error('Invalid signed transaction request');
       }
+      if (this.processing.has(event.deviceAddress)) return;
+      this.processing.add(event.deviceAddress);
 
-      const transaction = ethers.Transaction.from(request.signedTx);
-      const expectedValue = ethers.parseEther(metadata.amount);
-      if (
-        transaction.type !== 2 ||
-        transaction.chainId !== 84532n ||
-        !transaction.from ||
-        !transaction.to ||
-        ethers.getAddress(transaction.to) !== ethers.getAddress(metadata.walletAddress) ||
-        transaction.value !== expectedValue ||
-        transaction.data !== '0x' ||
-        !transaction.hash
-      ) {
-        throw new Error('Signed transaction does not match the advertised Base Sepolia ETH payment');
-      }
-
-      const chain = SUPPORTED_CHAINS.base_sepolia;
-      const endpoints = [chain.rpcUrl, ...chain.backupRpcUrls];
-      let receipt: ethers.TransactionReceipt | null = null;
-      let broadcastHash = '';
-      let lastError: unknown;
-      for (const endpoint of endpoints) {
-        const provider = new ethers.JsonRpcProvider(endpoint);
-        try {
-          const network = await provider.getNetwork();
-          if (network.chainId !== 84532n) throw new Error('RPC endpoint is not Base Sepolia');
-          const response = await provider.broadcastTransaction(request.signedTx);
-          if (response.hash.toLowerCase() !== transaction.hash.toLowerCase()) {
-            throw new Error('RPC returned a transaction hash that differs from the signed payload');
-          }
-          broadcastHash = response.hash;
-          receipt = await response.wait(1, 120_000);
-          if (receipt?.status !== 1) throw new Error('Transaction did not receive a successful Base Sepolia receipt');
-          break;
-        } catch (error) {
-          lastError = error;
-          if (broadcastHash) break;
-        } finally {
-          await provider.destroy();
+      try {
+        const transaction = ethers.Transaction.from(request.signedTx);
+        const expectedValue = ethers.parseEther(metadata.amount);
+        if (
+          transaction.type !== 2 ||
+          transaction.chainId !== 84532n ||
+          !transaction.from ||
+          !transaction.to ||
+          ethers.getAddress(transaction.to) !== ethers.getAddress(metadata.walletAddress) ||
+          transaction.value !== expectedValue ||
+          transaction.data !== '0x' ||
+          !transaction.hash
+        ) {
+          throw new Error('Signed transaction does not match the advertised Base Sepolia ETH payment');
         }
-      }
-      if (!receipt || receipt.status !== 1 || !broadcastHash) {
-        throw lastError instanceof Error ? lastError : new Error('Unable to confirm transaction on Base Sepolia');
-      }
 
-      await this.notify(event.deviceAddress, {
-        type: 'transaction_confirmation',
-        transactionHash: broadcastHash,
-        confirmed: true,
-        blockNumber: receipt.blockNumber
-      });
-      logger.info('[BLE Receiver] Transaction confirmed', { transactionHash: broadcastHash });
+        const chain = SUPPORTED_CHAINS.base_sepolia;
+        const endpoints = [chain.rpcUrl, ...chain.backupRpcUrls];
+        let receipt: ethers.TransactionReceipt | null = null;
+        let broadcastHash = '';
+        let lastError: unknown;
+        for (const endpoint of endpoints) {
+          const provider = new ethers.JsonRpcProvider(endpoint);
+          try {
+            const network = await provider.getNetwork();
+            if (network.chainId !== 84532n) throw new Error('RPC endpoint is not Base Sepolia');
+            const response = await provider.broadcastTransaction(request.signedTx);
+            if (response.hash.toLowerCase() !== transaction.hash.toLowerCase()) {
+              throw new Error('RPC returned a transaction hash that differs from the signed payload');
+            }
+            broadcastHash = response.hash;
+            receipt = await response.wait(1, 120_000);
+            if (receipt?.status !== 1) throw new Error('Transaction did not receive a successful Base Sepolia receipt');
+            break;
+          } catch (error) {
+            lastError = error;
+            if (broadcastHash) break;
+          } finally {
+            await provider.destroy();
+          }
+        }
+        if (!receipt || receipt.status !== 1 || !broadcastHash) {
+          throw lastError instanceof Error ? lastError : new Error('Unable to confirm transaction on Base Sepolia');
+        }
+
+        await this.notify(event.deviceAddress, {
+          type: 'transaction_confirmation',
+          transactionHash: broadcastHash,
+          confirmed: true,
+          blockNumber: receipt.blockNumber
+        });
+        logger.info('[BLE Receiver] Transaction confirmed', { transactionHash: broadcastHash });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error('[BLE Receiver] Transaction rejected or failed:', message);
+        await this.notify(event.deviceAddress, { type: 'error', message });
+      } finally {
+        this.processing.delete(event.deviceAddress);
+      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error('[BLE Receiver] Transaction rejected or failed:', message);
-      await this.notify(event.deviceAddress, { type: 'error', message });
-    } finally {
-      this.processing.delete(event.deviceAddress);
+      logger.warn('[BLE Receiver] Invalid BLE frame:', error instanceof Error ? error.message : String(error));
     }
   }
 
