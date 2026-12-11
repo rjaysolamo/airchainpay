@@ -53,6 +53,14 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: npm ci
+      - name: Generate temporary Android debug keystore
+        run: >-
+          keytool -genkeypair -v -storetype JKS
+          -keystore android/app/debug.keystore
+          -storepass android -keypass android
+          -alias androiddebugkey -keyalg RSA -keysize 2048
+          -validity 10000
+          -dname "CN=Android Debug,O=Android,C=US"
       - name: Assemble Android debug APK
         run: cd android && ./gradlew :app:assembleDebug
       - name: Upload installable APK
