@@ -1210,9 +1210,7 @@ export class MultiChainWalletManager {
   // Add method to get seed phrase (requires authentication)
   async getSeedPhrase(): Promise<string> {
     try {
-      const seedPhrase = await secureStorage.getSensitiveItem(STORAGE_KEYS.SEED_PHRASE, {
-        promptMessage: 'Authenticate to view seed phrase'
-      });
+      const seedPhrase = await secureStorage.getSensitiveItem(STORAGE_KEYS.SEED_PHRASE);
       if (!seedPhrase) {
         throw new Error('No seed phrase found. This wallet may have been imported with a private key only.');
       }
@@ -1230,9 +1228,7 @@ export class MultiChainWalletManager {
   // Add method to export private key (requires authentication)
   async exportPrivateKey(): Promise<string> {
     try {
-      const privateKey = await secureStorage.getSensitiveItem(STORAGE_KEYS.PRIVATE_KEY, {
-        promptMessage: 'Authenticate to view private key'
-      });
+      const privateKey = await secureStorage.getSensitiveItem(STORAGE_KEYS.PRIVATE_KEY);
       if (!privateKey) {
         throw new Error('No private key found');
       }
