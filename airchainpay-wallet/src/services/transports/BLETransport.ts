@@ -264,10 +264,11 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     }
     this.expectedTransactionHash = parsedSignedTransaction.hash;
 
-    if (!this.sessionId || !this.security.isSessionValid(this.sessionId)) {
+    const sessionId = this.sessionId;
+    if (!sessionId || !this.security.isSessionValid(sessionId)) {
       throw new Error('BLE secure session is not authenticated');
     }
-    const encryptedPayload = await this.security.encryptPaymentData(this.sessionId, {
+    const encryptedPayload = await this.security.encryptPaymentData(sessionId, {
       to: ethers.getAddress(to),
       amount,
       chainId,
@@ -279,14 +280,14 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       },
       timestamp: Date.now()
     });
-    const envelope = createEnvelope('payment_request', encryptedPayload, this.sessionId, encryptedPayload.nonce, encryptedPayload.hmac);
+    const envelope = createEnvelope('payment_request', encryptedPayload, sessionId, encryptedPayload.nonce, encryptedPayload.hmac);
 
     // Send envelope JSON via BLE, chunking if large
     const json = JSON.stringify(envelope);
     const base64 = Buffer.from(json, 'utf8').toString('base64');
     const useChunking = base64.length > 4096; // align with BluetoothManager threshold
 
-    this.monitor.startMonitoring({ sessionId: this.sessionId, deviceName: device.name || device.id, mode: this.sessionId ? 'secure' : 'basic' });
+    this.monitor.startMonitoring({ sessionId, deviceName: device.name || device.id, mode: 'secure' });
     if (useChunking && (this.bluetoothManager as any).sendLargeDataToDevice) {
       await (this.bluetoothManager as any).sendLargeDataToDevice(
         device.id,
@@ -309,10 +310,10 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       chainId,
       size: json.length,
       type: 'payment_request',
-      this.sessionId || 'no-session'
+      sessionId
     });
-    this.monitor.recordSuccessMetrics(this.sessionId, base64.length);
-    this.monitor.stopMonitoring(this.sessionId);
+    this.monitor.recordSuccessMetrics(sessionId, base64.length);
+    this.monitor.stopMonitoring(sessionId);
   }
 
   /**
@@ -383,7 +384,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
             }
           } catch (error) {
             logger.warn('[BLETransport] Error parsing transaction confirmation:', error);
-            this.monitor.recordErrorMetrics(this.this.sessionId, error as Error, { type: 'transaction_confirmation' });
+            this.monitor.recordErrorMetrics(this.sessionId || 'no-session', error as Error, { type: 'transaction_confirmation' });
           }
         }
       );
