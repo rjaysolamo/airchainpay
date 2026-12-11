@@ -74,12 +74,12 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
         throw new Error('Missing BLE device information');
       }
 
-      // Check if we're offline by attempting to connect to the network
+      // A signed native-ETH transfer can be exchanged over BLE, but settlement
+      // requires an online Base Sepolia RPC endpoint. Never report an offline
+      // queued transfer as a completed payment.
       const isOnline = await this.checkNetworkStatus(chainId);
-      
       if (!isOnline) {
-        logger.info('[BLETransport] Offline detected, performing centralized security checks before queueing');
-        return await this.queueOfflineTransactionWithCentralizedSecurity(txData);
+        throw new Error('Base Sepolia is offline. Bluetooth can transfer the signed transaction, but settlement requires internet access.');
       }
       
       // Step 1: Check BLE availability and Bluetooth state
@@ -349,42 +349,49 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
    */
   private async sendPaymentData(device: Device, txData: BLEPaymentRequest): Promise<void> {
     const { to, amount, chainId } = txData;
-    
-    // When constructing BLE payment data, do not include 'timestamp' property
-    const paymentData: PaymentRequest = {
-      to,
-      amount,
-      chainId,
-      transport: 'ble',
-    };
-    
-    // Compress payment data using protobuf + CBOR
-    const compressedData = await TransactionBuilder.serializeBLEPayment(paymentData);
-
-    let payload: any = compressedData.toString('base64');
-    let sessionId = this.sessionId || 'no-session';
-    let nonce = '0';
-    let hmac = '';
-
-    // If we have a session, encrypt the compressed payload and attach HMAC/nonce
-    if (this.sessionId) {
-      const encrypted = await this.security.encryptPaymentData(this.sessionId, {
-        to: paymentData.to,
-        amount: paymentData.amount,
-        chainId: paymentData.chainId,
-        paymentReference: paymentData.paymentReference,
-        token: paymentData.token,
-        metadata: paymentData.metadata,
-        timestamp: Date.now()
-      } as any);
-      payload = encrypted;
-      sessionId = encrypted.sessionId;
-      nonce = encrypted.nonce;
-      hmac = encrypted.hmac;
+    if (chainId !== 'base_sepolia' || txData.token) {
+      throw new Error('BLE proof of concept supports native ETH on Base Sepolia only');
     }
 
-    // Wrap into envelope
-    const envelope = createEnvelope('payment_request', payload, sessionId, nonce, hmac);
+    // The sender builds and signs the transaction locally. Only the signed
+    // transaction is sent over BLE; the receiver never receives the private key.
+    const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
+    const network = await provider.getNetwork();
+    if (network.chainId !== 84532n) {
+      throw new Error('Configured RPC endpoint is not Base Sepolia');
+    }
+    const from = await this.walletManager.getWalletAddress();
+    const value = ethers.parseEther(amount);
+    const [nonce, feeData, gasLimit] = await Promise.all([
+      provider.getTransactionCount(from, 'pending'),
+      provider.getFeeData(),
+      provider.estimateGas({ from, to, value })
+    ]);
+    if (feeData.maxFeePerGas === null || feeData.maxPriorityFeePerGas === null) {
+      throw new Error('Base Sepolia did not return EIP-1559 fee data');
+    }
+    const signedTx = await this.walletManager.signTransaction({
+      type: 2,
+      chainId: 84532,
+      nonce,
+      to,
+      value,
+      data: '0x',
+      gasLimit: gasLimit * 12n / 10n,
+      maxFeePerGas: feeData.maxFeePerGas,
+      maxPriorityFeePerGas: feeData.maxPriorityFeePerGas
+    }, chainId);
+
+    const payload = {
+      type: 'signed_transaction',
+      from,
+      to: ethers.getAddress(to),
+      amount,
+      chainId: 84532,
+      signedTx
+    };
+    const sessionId = this.sessionId || 'no-session';
+    const envelope = createEnvelope('payment_request', payload, sessionId, '0', '');
 
     // Send envelope JSON via BLE, chunking if large
     const json = JSON.stringify(envelope);
