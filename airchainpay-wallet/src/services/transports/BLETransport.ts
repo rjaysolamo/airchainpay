@@ -203,11 +203,13 @@ export class BLETransport {
         }
       ).then((value) => {
         subscription = value;
-        void this.bluetoothManager.sendDataToDevice(
+        const payload = JSON.stringify({ type: 'signed_transaction', signedTx });
+        const payloadBase64 = Buffer.from(payload, 'utf8').toString('base64');
+        void this.bluetoothManager.sendLargeDataToDevice(
           device.id,
           AIRCHAINPAY_SERVICE_UUID,
           AIRCHAINPAY_CHARACTERISTIC_UUID,
-          JSON.stringify({ type: 'signed_transaction', signedTx })
+          payloadBase64
         ).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
       }).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
     });
