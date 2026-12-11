@@ -94,14 +94,24 @@ export class BLEReceiverService {
         return null;
       }
 
-      if (env.payload && env.payload.type === 'signed_transaction') {
-        await this.broadcastSignedBaseSepoliaTransfer(deviceId, env.payload);
+      if (env.payload && env.payload.type === 'key_exchange_confirm') {
+        await this.security.processKeyExchangeConfirm(env.payload);
         return null;
       }
 
       if (env.payload && env.payload.type === 'encrypted_payment') {
-        // Validate session/HMAC/nonce and decrypt
+        // Validate session/HMAC/nonce and decrypt before accepting any payment.
         const decrypted = await this.security.decryptPaymentData(env.payload);
+        if (decrypted.metadata?.type === 'signed_transaction') {
+          await this.broadcastSignedBaseSepoliaTransfer(deviceId, {
+            from: decrypted.metadata.from,
+            to: decrypted.to,
+            amount: decrypted.amount,
+            chainId: decrypted.metadata.chainId,
+            signedTx: decrypted.metadata.signedTx
+          });
+          return null;
+        }
         request = {
           to: decrypted.to,
           amount: decrypted.amount,
