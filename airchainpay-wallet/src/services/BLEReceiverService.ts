@@ -1,15 +1,9 @@
 import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
 import { parseEnvelope, createEnvelope } from './transports/BLEEnvelope';
-import { TransactionBuilder } from '../utils/TransactionBuilder';
 import { PaymentRequest } from './PaymentService';
 import { logger } from '../utils/Logger';
 import { BLESecurity } from '../utils/crypto/BLESecurity';
 import { ethers } from 'ethers';
-import { TransactionService } from './TransactionService';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
-import offlineSecurityService from './OfflineSecurityService';
-import { TxQueue } from './TxQueue';
-import { ERC20_ABI } from '../constants/abi';
 import { BLEAdvertisingMonitor } from '../bluetooth/BLEAdvertisingMonitor';
 
 export class BLEReceiverService {
@@ -121,13 +115,8 @@ export class BLEReceiverService {
           token: decrypted.token,
           metadata: decrypted.metadata
         } as PaymentRequest;
-      } else if (typeof env.payload === 'string') {
-        // Compressed payload path (base64 string)
-        const buffer = Buffer.from(env.payload, 'base64');
-        request = await TransactionBuilder.deserializeBLEPayment(buffer);
-      } else if (typeof env.payload === 'object' && env.payload !== null) {
-        // Legacy JSON payload path
-        request = env.payload as PaymentRequest;
+      } else {
+        throw new Error('Unencrypted or unsupported BLE payment payload');
       }
 
       if (!request) {
@@ -225,60 +214,7 @@ export class BLEReceiverService {
     );
   }
 
-  /**
-   * Execute payment on-chain if online; otherwise queue offline and track.
-   * Sends transaction and advertiser confirmations back over BLE.
-   */
-  private async handlePaymentRequest(deviceId: string, request: PaymentRequest): Promise<void> {
-    const walletManager = MultiChainWalletManager.getInstance();
-    const txService = TransactionService.getInstance();
-    const isOnline = await walletManager.checkNetworkStatus(request.chainId);
 
-    if (!request.to || !request.amount || !request.chainId) {
-      throw new Error('Invalid payment request');
-    }
-
-    const buildTx = (): ethers.TransactionRequest => {
-      if (request.token && !request.token.isNative) {
-        const iface = new ethers.Interface(ERC20_ABI as any);
-        const amountUnits = ethers.parseUnits(request.amount, request.token.decimals || 18);
-        const data = iface.encodeFunctionData('transfer', [request.to, amountUnits]);
-        return { to: request.token.address, data, value: 0n };
-      }
-      const value = ethers.parseEther(request.amount);
-      return { to: request.to, value };
-    };
-
-    if (!isOnline) {
-      // Offline queue path
-      const tokenInfo = request.token
-        ? { symbol: request.token.symbol, name: request.token.symbol, decimals: request.token.decimals, address: request.token.address, chainId: request.chainId, isNative: request.token.isNative }
-        : { symbol: 'ETH', name: 'Ethereum', decimals: 18, address: '', chainId: request.chainId, isNative: true };
-
-      await offlineSecurityService.performOfflineSecurityCheck(request.to, request.amount, request.chainId, tokenInfo as any);
-
-      const tx = buildTx();
-      const signedTx = await walletManager.signTransaction(tx, request.chainId);
-      const id = Date.now().toString();
-      await TxQueue.addTransaction({ id, ...request, status: 'pending', timestamp: Date.now(), signedTx, transport: 'ble' });
-      await offlineSecurityService.updateOfflineBalanceTracking(request.chainId, request.amount, tokenInfo as any);
-
-      const confirmation = createEnvelope('transaction_confirmation', { transactionHash: id, confirmed: false }, 'no-session', '0', '');
-      await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(confirmation));
-      return;
-    }
-
-    // Online path
-    const tx = buildTx();
-    const result = await txService.sendTransaction(tx, request.chainId);
-    const confirmed = result.status === 'confirmed';
-    const confirmation = createEnvelope('transaction_confirmation', { transactionHash: result.hash, confirmed }, 'no-session', '0', '');
-    await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(confirmation));
-
-    // Optionally confirm advertiser advertising
-    const adv = createEnvelope('advertiser_confirmation', { advertising: true }, 'no-session', '0', '');
-    await this.bleManager.sendDataToDevice(deviceId, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, JSON.stringify(adv));
-  }
 }
 
 export default BLEReceiverService;
