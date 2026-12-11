@@ -104,7 +104,8 @@ export default function TransactionHistoryScreen() {
   };
 
   const openTransaction = (tx: Transaction) => {
-    const explorerUrl = getExplorerUrl(tx.chainId, tx.hash);
+    const hash = typeof tx.hash === 'string' ? tx.hash : '';
+    const explorerUrl = getExplorerUrl(tx.chainId, hash);
     
     const transportInfo = tx.transport ? `Transport: ${tx.transport.toUpperCase()}` : '';
     const merchantInfo = tx.metadata?.merchant ? `Merchant: ${tx.metadata.merchant}` : '';
@@ -120,7 +121,7 @@ export default function TransactionHistoryScreen() {
       locationInfo,
       `From: ${formatAddress(tx.from || '')}`,
       `To: ${formatAddress(tx.to)}`,
-      `Hash: ${formatAddress(tx.hash)}`,
+      `Hash: ${formatAddress(hash)}`,
       `Time: ${new Date(tx.timestamp).toLocaleString()}`
     ].filter(Boolean).join('\n');
 
