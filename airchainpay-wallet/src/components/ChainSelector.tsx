@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, Modal, FlatList, StyleSheet, Animated, Easing, Image, StyleProp, ViewStyle } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, TouchableOpacity, Modal, FlatList, StyleSheet, Animated, Easing, StyleProp, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { SUPPORTED_CHAINS, ChainConfig, STORAGE_KEYS } from '../constants/AppConfig';
@@ -7,7 +7,6 @@ import { secureStorage } from '../utils/SecureStorageService';
 import { logger } from '../utils/Logger';
 import { Colors, getChainColor, getChainGradient } from '../../constants/Colors';
 import { useThemeContext } from '../../hooks/useThemeContext';
-import { getNetworkLogo, getLogoUri } from '../constants/logos';
 
 interface ChainSelectorProps {
   selectedChain: string;
@@ -86,24 +85,12 @@ export const ChainSelector: React.FC<ChainSelectorProps> = ({
   };
 
   const getChainDisplayName = (config: ChainConfig) => {
-    switch (config.id) {
-      case 'base_sepolia':
-        return 'Base Sepolia';
-      case 'core_testnet':
-        return 'Core Testnet';
-      case 'morph_holesky':
-        return 'Morph';
-      case 'lisk_sepolia':
-        return 'Lisk Sepolia';
-      default:
-        return config.name;
-    }
+    return config.name;
   };
 
   const renderChainItem = ({ item, index }: { item: ChainConfig; index: number }) => {
     const isSelected = selectedChain === item.id;
     const chainColor = getChainColor(item.id);
-    const logoUri = getLogoUri(getNetworkLogo(item.id));
     
     return (
       <Animated.View
@@ -140,11 +127,7 @@ export const ChainSelector: React.FC<ChainSelectorProps> = ({
           <View style={styles.chainItemContent}>
             <View style={styles.chainIcon}>
               <View style={[styles.iconContainer, { backgroundColor: chainColor + '20', borderColor: chainColor }]}>
-                <Image 
-                  source={logoUri} 
-                  style={styles.networkLogo}
-                  resizeMode="contain"
-                />
+                <Ionicons name="layers-outline" size={24} color={chainColor} />
               </View>
               <View style={styles.chainInfo}>
                 <Text style={[styles.chainName, { color: colors.text }]}>
@@ -172,7 +155,6 @@ export const ChainSelector: React.FC<ChainSelectorProps> = ({
     outputRange: [400, 0],
   });
 
-  const selectedLogoUri = getLogoUri(getNetworkLogo(selectedChain));
 
   return (
     <View style={[styles.container, style]}>
@@ -198,11 +180,7 @@ export const ChainSelector: React.FC<ChainSelectorProps> = ({
           <View style={styles.selectedChainInfo}>
             <View style={styles.selectedChainIcon}>
               <View style={[styles.iconContainer, { backgroundColor: getChainColor(selectedChain) + '30', borderColor: getChainColor(selectedChain) }]}>
-                <Image 
-                  source={selectedLogoUri} 
-                  style={styles.networkLogo}
-                  resizeMode="contain"
-                />
+                <Ionicons name="layers-outline" size={24} color={getChainColor(selectedChain)} />
               </View>
               <View>
                 <Text style={[styles.selectedChainName, { color: 'white' }]}>
