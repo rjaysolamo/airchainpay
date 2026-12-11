@@ -52,6 +52,8 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
 
   async send(txData: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
     try {
+      this.expectedTransactionHash = null;
+      this.sessionId = null;
       logger.info('[BLETransport] Starting enhanced BLE payment flow', txData);
       
       // Extract payment data
