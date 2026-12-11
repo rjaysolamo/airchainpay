@@ -81,6 +81,11 @@ export class BLEReceiverService {
         frame = JSON.parse(wire) as typeof frame;
       } catch {
         decoded = Buffer.from(wire, 'base64').toString('utf8');
+        try {
+          frame = JSON.parse(decoded) as typeof frame;
+        } catch {
+          frame = null;
+        }
       }
       if (frame?.t === 'chunk') {
         if (
