@@ -236,6 +236,11 @@ class AirChainPayGattModule(context: ReactApplicationContext) : ReactContextBase
       offset: Int,
       value: ByteArray
     ) {
+      if (descriptor.uuid != CCCD_UUID || preparedWrite || offset != 0) {
+        if (responseNeeded) gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null)
+        return
+      }
+      descriptor.value = value
       if (responseNeeded) gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
     }
   }
