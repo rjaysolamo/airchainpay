@@ -55,6 +55,15 @@ jobs:
       - name: Install mobile dependencies
         working-directory: airchainpay-wallet
         run: npm ci
+      - name: Generate temporary Android debug keystore
+        working-directory: airchainpay-wallet
+        run: >-
+          keytool -genkeypair -v -storetype JKS
+          -keystore android/app/debug.keystore
+          -storepass android -keypass android
+          -alias androiddebugkey -keyalg RSA -keysize 2048
+          -validity 10000
+          -dname "CN=Android Debug,O=Android,C=US"
       - name: Assemble Android debug APK
         working-directory: airchainpay-wallet
         run: cd android && ./gradlew :app:assembleDebug
