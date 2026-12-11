@@ -40,6 +40,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
   private transactionService: TransactionService;
   private security: BLESecurity;
   private sessionId: string | null = null;
+  private expectedTransactionHash: string | null = null;
   private monitor = BLEAdvertisingMonitor.getInstance();
 
   constructor() {
@@ -89,6 +90,9 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       
       // Step 4: Listen for transaction hash and confirmation
       const transactionResult = await this.waitForTransactionConfirmation(device);
+      if (!this.expectedTransactionHash || transactionResult.transactionHash.toLowerCase() !== this.expectedTransactionHash.toLowerCase()) {
+        throw new Error('Receiver confirmation does not match the transaction signed by this wallet');
+      }
       await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
 
       // Step 5: Wait for advertiser to start advertising (receipt confirmation)
@@ -255,6 +259,11 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       maxFeePerGas: feeData.maxFeePerGas,
       maxPriorityFeePerGas: feeData.maxPriorityFeePerGas
     }, chainId);
+    const parsedSignedTransaction = ethers.Transaction.from(signedTx);
+    if (!parsedSignedTransaction.hash) {
+      throw new Error('Wallet did not produce a valid signed transaction');
+    }
+    this.expectedTransactionHash = parsedSignedTransaction.hash;
 
     const payload = {
       type: 'signed_transaction',
