@@ -7,7 +7,6 @@ import {
   TouchableOpacity, 
   TextInput,
   ScrollView,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { logger } from '../utils/Logger';
