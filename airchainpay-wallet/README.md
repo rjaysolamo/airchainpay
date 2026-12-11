@@ -14,7 +14,7 @@ Bluetooth only transports the signed transaction. The receiver needs internet ac
 
 ## Current limitation
 
-The sender-side BLE central flow exists, but the receiver-side GATT peripheral server is not implemented. Advertising a device is not enough to receive GATT writes. The two-phone transfer is not yet proven.
+Android now has a native GATT peripheral server. It accepts framed writes, validates the signed transaction against the receiver's advertised quote, broadcasts the exact signed bytes to Base Sepolia, and notifies the sender after a successful receipt. The sender independently verifies the transaction and receipt. iOS receiver mode is not implemented. The two-phone transfer is still unproven until tested on two physical Android devices.
 
 ## Development
 
