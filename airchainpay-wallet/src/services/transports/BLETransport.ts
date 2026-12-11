@@ -3,7 +3,6 @@
 import { logger } from '../../utils/Logger';
 import { BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID, BLEPaymentData, SupportedToken } from '../../bluetooth/BluetoothManager';
 import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
-import { TransactionService } from '../TransactionService';
 import { BLEError } from '../../utils/ErrorClasses';
 import { PaymentRequest } from '../PaymentService';
 import { Device } from 'react-native-ble-plx';
@@ -37,7 +36,6 @@ export interface EnhancedPaymentResult {
 export class BLETransport implements IPaymentTransport<BLEPaymentRequest, EnhancedPaymentResult> {
   private bluetoothManager: BluetoothManager;
   private walletManager: MultiChainWalletManager;
-  private transactionService: TransactionService;
   private security: BLESecurity;
   private sessionId: string | null = null;
   private expectedTransactionHash: string | null = null;
@@ -46,7 +44,6 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
   constructor() {
     this.bluetoothManager = BluetoothManager.getInstance();
     this.walletManager = MultiChainWalletManager.getInstance();
-    this.transactionService = TransactionService.getInstance();
     this.security = BLESecurity.getInstance();
   }
 
@@ -289,7 +286,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     const base64 = Buffer.from(json, 'utf8').toString('base64');
     const useChunking = base64.length > 4096; // align with BluetoothManager threshold
 
-    this.monitor.startMonitoring({ sessionId: sessionId || 'no-session', deviceName: device.name || device.id, mode: this.sessionId ? 'secure' : 'basic' });
+    this.monitor.startMonitoring({ sessionId: this.sessionId, deviceName: device.name || device.id, mode: this.sessionId ? 'secure' : 'basic' });
     if (useChunking && (this.bluetoothManager as any).sendLargeDataToDevice) {
       await (this.bluetoothManager as any).sendLargeDataToDevice(
         device.id,
@@ -312,10 +309,10 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       chainId,
       size: json.length,
       type: 'payment_request',
-      sessionId
+      this.sessionId || 'no-session'
     });
-    this.monitor.recordSuccessMetrics(sessionId || 'no-session', base64.length);
-    this.monitor.stopMonitoring(sessionId || 'no-session');
+    this.monitor.recordSuccessMetrics(this.sessionId, base64.length);
+    this.monitor.stopMonitoring(this.sessionId);
   }
 
   /**
@@ -386,7 +383,7 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
             }
           } catch (error) {
             logger.warn('[BLETransport] Error parsing transaction confirmation:', error);
-            this.monitor.recordErrorMetrics(this.sessionId || 'no-session', error as Error, { type: 'transaction_confirmation' });
+            this.monitor.recordErrorMetrics(this.this.sessionId, error as Error, { type: 'transaction_confirmation' });
           }
         }
       );
