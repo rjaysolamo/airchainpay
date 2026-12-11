@@ -59,9 +59,15 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       
       // Extract payment data
       const { to, amount, chainId, device } = txData;
-      
+
       if (!to || !amount || !chainId) {
         throw new Error('Missing required payment fields: to, amount, chainId');
+      }
+      if (chainId !== 'base_sepolia') {
+        throw new Error('Only Base Sepolia is supported');
+      }
+      if (!ethers.isAddress(to) || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+        throw new Error('Invalid Base Sepolia ETH payment details');
       }
       
       if (!device || !device.id) {
@@ -87,7 +93,8 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
       
       // Step 4: Listen for transaction hash and confirmation
       const transactionResult = await this.waitForTransactionConfirmation(device);
-      
+      await this.verifyBaseSepoliaTransfer(transactionResult.transactionHash, to, amount);
+
       // Step 5: Wait for advertiser to start advertising (receipt confirmation)
       const advertisingResult = await this.waitForAdvertiserConfirmation(device);
       
@@ -412,6 +419,40 @@ export class BLETransport implements IPaymentTransport<BLEPaymentRequest, Enhanc
     });
     this.monitor.recordSuccessMetrics(sessionId || 'no-session', base64.length);
     this.monitor.stopMonitoring(sessionId || 'no-session');
+  }
+
+  /**
+   * Verify the received transaction hash against Base Sepolia RPC.
+   * A BLE message alone is never proof that a payment settled.
+   */
+  private async verifyBaseSepoliaTransfer(
+    transactionHash: string,
+    recipient: string,
+    amount: string
+  ): Promise<void> {
+    if (!ethers.isHexString(transactionHash, 32)) {
+      throw new Error('Receiver returned an invalid transaction hash');
+    }
+
+    const provider = new ethers.JsonRpcProvider('https://sepolia.base.org');
+    const transaction = await provider.getTransaction(transactionHash);
+    if (!transaction) {
+      throw new Error('Transaction not found on Base Sepolia');
+    }
+
+    if (
+      Number(transaction.chainId) !== 84532 ||
+      !transaction.to ||
+      ethers.getAddress(transaction.to) !== ethers.getAddress(recipient) ||
+      transaction.value !== ethers.parseEther(amount)
+    ) {
+      throw new Error('On-chain transaction does not match the requested Base Sepolia ETH payment');
+    }
+
+    const receipt = await provider.getTransactionReceipt(transactionHash);
+    if (!receipt || receipt.status !== 1 || receipt.chainId !== 84532n) {
+      throw new Error('Base Sepolia transaction is not successfully confirmed');
+    }
   }
 
   /**
