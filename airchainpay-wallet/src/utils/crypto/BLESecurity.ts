@@ -67,6 +67,10 @@ export class BLESecurity {
     this.initializeDeviceKeys();
   }
 
+  private generateNonce(): string {
+    return ethers.hexlify(ethers.randomBytes(16)).slice(2);
+  }
+
   static getInstance(): BLESecurity {
     if (!BLESecurity.instance) {
       BLESecurity.instance = new BLESecurity();
