@@ -222,7 +222,6 @@ export default function BLEPaymentScreen() {
         onDeviceSelect={handleDeviceSelect}
         autoScan={false}
         scanTimeout={30000}
-        showPaymentButton={true}
       />
     </View>
   );
