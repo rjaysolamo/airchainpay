@@ -457,7 +457,6 @@ export class BLEPaymentService {
    * Format amount for display
    */
   formatAmount(amount: string, token: SupportedToken): string {
-    const tokenConfig = SUPPORTED_TOKENS[token];
     const num = parseFloat(amount);
     
     if (isNaN(num)) {
