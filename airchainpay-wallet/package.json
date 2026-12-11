@@ -67,7 +67,7 @@
     "use-latest-callback": "0.2.4"
   },
   "devDependencies": {
-    "@babel/core": "7.29.17",
+    "@babel/core": "8.1.5",
     "@babel/preset-env": "^7.29.7",
     "@babel/preset-typescript": "^7.29.7",
     "@react-native-community/cli": "19.1.2",
