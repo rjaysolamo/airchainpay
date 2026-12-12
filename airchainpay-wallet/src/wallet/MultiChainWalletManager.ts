@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { SUPPORTED_CHAINS } from '../constants/AppConfig';
+import { DEFAULT_CHAIN_ID, SUPPORTED_CHAINS } from '../constants/AppConfig';
 import { logger } from '../utils/Logger';
 import { secureStorage } from '../utils/SecureStorageService';
 import { PasswordHasher } from '../utils/crypto/PasswordHasher';
@@ -17,7 +17,7 @@ const STORAGE_KEYS = {
 } as const;
 
 // Validate storage keys on initialization
-console.log('[MultiChain] Storage keys initialized:', STORAGE_KEYS);
+console.log('[Wallet] Storage keys initialized:', STORAGE_KEYS);
 Object.entries(STORAGE_KEYS).forEach(([key, value]) => {
   if (!value || typeof value !== 'string') {
     console.error(`[MultiChain] Invalid storage key ${key}:`, value);
@@ -77,13 +77,10 @@ function isHDNodeWallet(wallet: WalletType): wallet is ethers.HDNodeWallet {
 export class MultiChainWalletManager {
   private static instance: MultiChainWalletManager;
   private wallet: WalletType | null = null;
-  private providers: Record<string, ethers.Provider> = {};
+  private readonly provider: ethers.JsonRpcProvider;
 
   private constructor() {
-    // Initialize providers for each supported chain
-    Object.entries(SUPPORTED_CHAINS).forEach(([chainId, chain]) => {
-      this.providers[chainId] = new ethers.JsonRpcProvider(chain.rpcUrl);
-    });
+    this.provider = new ethers.JsonRpcProvider(SUPPORTED_CHAINS[DEFAULT_CHAIN_ID].rpcUrl);
   }
 
   public static getInstance(): MultiChainWalletManager {
@@ -95,16 +92,7 @@ export class MultiChainWalletManager {
 
   async hasWallet(): Promise<boolean> {
     try {
-      console.log('[MultiChain] STORAGE_KEYS:', STORAGE_KEYS);
-      console.log('[MultiChain] PRIVATE_KEY key:', STORAGE_KEYS.PRIVATE_KEY);
-      
-      // Safety check for the key
-      if (!STORAGE_KEYS.PRIVATE_KEY) {
-        console.error('[MultiChain] PRIVATE_KEY is undefined!');
-        return false;
-      }
-      
-      const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       if (!privateKey) {
         logger.info('[MultiChain] No private key found');
         return false;
@@ -560,7 +548,7 @@ export class MultiChainWalletManager {
       }
 
       const wallet = await this.createOrLoadWallet();
-      const provider = this.providers[chain.id];
+      const provider = this.getProvider(chain.id);
       
       if (!provider) {
         throw new Error(`Provider not initialized for ${chain.name}`);
@@ -679,7 +667,7 @@ export class MultiChainWalletManager {
   async signTransaction(transaction: ethers.TransactionRequest, chainId: string): Promise<string> {
     try {
       const wallet = await this.createOrLoadWallet();
-      const provider = this.providers[chainId];
+      const provider = this.getProvider(chainId);
       
       if (!provider) {
         throw new Error(`Provider not initialized for chain ${chainId}`);
@@ -760,7 +748,7 @@ export class MultiChainWalletManager {
     chainId: string
   ): Promise<bigint> {
     try {
-      const provider = this.providers[chainId];
+      const provider = this.getProvider(chainId);
       if (!provider) {
         throw new Error(`Provider not initialized for chain ${chainId}`);
       }
@@ -778,7 +766,7 @@ export class MultiChainWalletManager {
 
   async getGasPrice(chainId: string): Promise<bigint> {
     try {
-      const provider = this.providers[chainId];
+      const provider = this.getProvider(chainId);
       if (!provider) {
         throw new Error(`Provider not initialized for chain ${chainId}`);
       }
@@ -867,18 +855,17 @@ export class MultiChainWalletManager {
   }
 
   public getChainConfig(chainId: string) {
-    return SUPPORTED_CHAINS[chainId];
+    return chainId === DEFAULT_CHAIN_ID ? SUPPORTED_CHAINS[DEFAULT_CHAIN_ID] : undefined;
   }
 
   /**
-   * Get the provider for a specific chain
+   * Return the single configured Base Sepolia provider.
    */
-  public getProvider(chainId: string): ethers.Provider {
-    const provider = this.providers[chainId];
-    if (!provider) {
-      throw new Error(`Provider not initialized for chain ${chainId}`);
+  public getProvider(chainId: string = DEFAULT_CHAIN_ID): ethers.Provider {
+    if (chainId !== DEFAULT_CHAIN_ID) {
+      throw new Error(`Unsupported network: ${chainId}. Only Base Sepolia is supported.`);
     }
-    return provider;
+    return this.provider;
   }
 
   /**
@@ -891,7 +878,7 @@ export class MultiChainWalletManager {
    */
   public async getSigner(chainId: string): Promise<ethers.Wallet> {
     const wallet = await this.createOrLoadWallet();
-    const provider = this.providers[chainId];
+    const provider = this.getProvider(chainId);
 
     if (!provider) {
       throw new Error(`Provider not initialized for chain ${chainId}`);
@@ -1320,7 +1307,7 @@ export class MultiChainWalletManager {
       }
 
       const wallet = await this.createOrLoadWallet();
-      const provider = this.providers[chainId];
+      const provider = this.getProvider(chainId);
       
       if (!provider) {
         return {
