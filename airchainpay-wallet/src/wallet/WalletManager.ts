@@ -1,0 +1,1412 @@
+import { ethers } from 'ethers';
+import { BASE_SEPOLIA_CONFIG, DEFAULT_CHAIN_ID } from '../constants/AppConfig';
+import { logger } from '../utils/Logger';
+import { secureStorage } from '../utils/SecureStorageService';
+import { PasswordHasher } from '../utils/crypto/PasswordHasher';
+import { PasswordMigration } from '../utils/crypto/PasswordMigration';
+import { WalletCorruptionFix } from '../utils/WalletCorruptionFix';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Storage keys - hardcoded to avoid import issues
+const STORAGE_KEYS = {
+  PRIVATE_KEY: 'wallet_private_key',
+  SEED_PHRASE: 'wallet_seed_phrase',
+  TEMP_SEED_PHRASE: 'temp_seed_phrase',
+  WALLET_PASSWORD: 'wallet_password',
+  BACKUP_CONFIRMED: 'backup_confirmed'
+} as const;
+
+export interface WalletInfo {
+  address: string;
+  balance: string;
+  type: 'evm';
+  chainId: string;
+}
+
+interface MinimalWallet {
+  address: string;
+  privateKey: string;
+  [key: string]: unknown;
+}
+
+type WalletType = MinimalWallet | ethers.Wallet | ethers.HDNodeWallet;
+
+/**
+ * Thrown when no wallet has been created/imported yet. Callers should route the
+ * user to the wallet setup/import screen rather than treating this as a fatal
+ * error.
+ */
+export class NoWalletError extends Error {
+  constructor(message: string = 'No wallet found') {
+    super(message);
+    this.name = 'NoWalletError';
+  }
+}
+
+/**
+ * Thrown when a wallet exists in storage but could not be loaded (e.g. locked
+ * keychain or a transient decryption failure). Critically, the stored key is
+ * PRESERVED when this is thrown — the user's funds remain recoverable. Callers
+ * should surface a retry/re-import path and must NOT delete wallet data.
+ */
+export class WalletLoadError extends Error {
+  constructor(message: string = 'Failed to load wallet') {
+    super(message);
+    this.name = 'WalletLoadError';
+  }
+}
+
+// Add type guards for ethers.Wallet and ethers.HDNodeWallet
+function isEthersWallet(wallet: WalletType): wallet is ethers.Wallet {
+  return (wallet as ethers.Wallet).connect !== undefined && typeof (wallet as ethers.Wallet).connect === 'function';
+}
+function isHDNodeWallet(wallet: WalletType): wallet is ethers.HDNodeWallet {
+  return (wallet as ethers.HDNodeWallet).signMessage !== undefined && typeof (wallet as ethers.HDNodeWallet).signMessage === 'function';
+}
+
+export class WalletManager {
+  private static instance: WalletManager;
+  private wallet: WalletType | null = null;
+  private readonly provider: ethers.JsonRpcProvider;
+
+  private constructor() {
+    this.provider = new ethers.JsonRpcProvider(BASE_SEPOLIA_CONFIG.rpcUrl);
+  }
+
+  public static getInstance(): WalletManager {
+    if (!WalletManager.instance) {
+      WalletManager.instance = new WalletManager();
+    }
+    return WalletManager.instance;
+  }
+
+  async hasWallet(): Promise<boolean> {
+    try {
+      const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+      if (!privateKey) {
+        logger.info('[Wallet] No private key found');
+        return false;
+      }
+
+      // Check if private key is corrupted (boolean values or invalid format)
+      if (privateKey === 'true' || privateKey === 'false' || 
+          privateKey === '0xtrue' || privateKey === '0xfalse' ||
+          privateKey === 'null' || privateKey === 'undefined' ||
+          privateKey === 'NaN' || privateKey === '0xNaN') {
+        logger.warn('[Wallet] Corrupted private key detected:', privateKey);
+        return false;
+      }
+
+      // Check if private key format is valid
+      if (!privateKey.startsWith('0x') || privateKey.length !== 66) {
+        logger.warn('[Wallet] Invalid private key format detected:', privateKey);
+        return false;
+      }
+
+      // Additional validation: try to create a wallet with the private key
+      try {
+        new ethers.Wallet(privateKey);
+        logger.info('[Wallet] Private key validation successful');
+      } catch (validationError) {
+        logger.warn('[Wallet] Private key validation failed:', validationError);
+        return false;
+      }
+
+      const hasWallet = true;
+      logger.info(`[Wallet] hasWallet check: ${hasWallet}`);
+      return hasWallet;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to check wallet existence:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to check wallet existence:', String(error));
+      }
+      return false;
+    }
+  }
+
+  async hasTemporarySeedPhrase(): Promise<boolean> {
+    try {
+      const tempSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      return !!tempSeedPhrase;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to check temporary seed phrase existence:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to check temporary seed phrase existence:', String(error));
+      }
+      return false;
+    }
+  }
+
+  async clearTemporarySeedPhrase(): Promise<void> {
+    try {
+      await secureStorage.deleteItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      logger.info('[Wallet] Temporary seed phrase cleared');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to clear temporary seed phrase:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to clear temporary seed phrase:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async logStorageState(): Promise<void> {
+    try {
+      const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+      const seedPhrase = await secureStorage.getItem(STORAGE_KEYS.SEED_PHRASE);
+      const tempSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      const password = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
+      const backupConfirmed = await secureStorage.getItem(STORAGE_KEYS.BACKUP_CONFIRMED);
+
+      const securityLevel = await secureStorage.getSecurityLevel();
+      const keychainAvailable = await secureStorage.isKeychainAvailable();
+      
+      logger.info('[Wallet] Storage state:', {
+        hasPrivateKey: !!privateKey,
+        hasSeedPhrase: !!seedPhrase,
+        hasTempSeedPhrase: !!tempSeedPhrase,
+        hasPassword: !!password,
+        backupConfirmed: backupConfirmed === 'true',
+        securityLevel,
+        keychainAvailable
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to log storage state:', error);
+      } else {
+        logger.error('[Wallet] Failed to log storage state:', String(error));
+      }
+    }
+  }
+
+  async validateWalletConsistency(): Promise<{ isValid: boolean; error?: string }> {
+    try {
+      const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+      const seedPhrase = await secureStorage.getItem(STORAGE_KEYS.SEED_PHRASE);
+
+      if (!privateKey) {
+        return { isValid: false, error: 'No private key found' };
+      }
+
+      if (!seedPhrase) {
+        // If no seed phrase, that's fine for imported private keys
+        return { isValid: true };
+      }
+
+      // If both exist, verify they match
+      try {
+        const seedWallet = ethers.Wallet.fromPhrase(seedPhrase);
+        if (seedWallet.privateKey !== privateKey) {
+          return { 
+            isValid: false, 
+            error: 'Private key and seed phrase do not match. Please clear the wallet and re-import.' 
+          };
+        }
+        return { isValid: true };
+      } catch (error: unknown) {
+        if (error instanceof Error) {
+          return { 
+            isValid: false, 
+            error: 'Invalid seed phrase found. Please clear the wallet and re-import.' 
+          };
+        } else {
+          return { 
+            isValid: false, 
+            error: 'Failed to validate wallet consistency' 
+          };
+        }
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        return { 
+          isValid: false, 
+          error: 'Failed to validate wallet consistency' 
+        };
+      } else {
+        return { 
+          isValid: false, 
+          error: 'Failed to validate wallet consistency' 
+        };
+      }
+    }
+  }
+
+  async generateSeedPhrase(): Promise<string> {
+    try {
+      const wallet = ethers.Wallet.createRandom();
+      const seedPhrase = wallet.mnemonic?.phrase;
+      if (!seedPhrase) {
+        const error = new Error('Failed to generate seed phrase');
+        logger.error('[Wallet] Failed to generate seed phrase: No mnemonic phrase generated');
+        throw error;
+      }
+      
+      // Store temporarily until backup is confirmed
+      await secureStorage.setItem(STORAGE_KEYS.TEMP_SEED_PHRASE, seedPhrase);
+      logger.info('[Wallet] Temporary seed phrase stored successfully');
+      
+      // Verify storage
+      const storedSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      if (!storedSeedPhrase) {
+        throw new Error('Failed to store temporary seed phrase');
+      }
+      
+      return seedPhrase;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to generate seed phrase:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to generate seed phrase:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async setWalletPassword(password: string): Promise<void> {
+    try {
+      // Hash the password before storing
+      const hashedPassword = PasswordHasher.hashPassword(password);
+      await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
+      logger.info('[Wallet] Wallet password hashed and stored successfully');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to set wallet password:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to set wallet password:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async confirmBackup(): Promise<void> {
+    try {
+      // Log current storage state for debugging
+      await this.logStorageState();
+      
+      // First check if we already have a wallet with a seed phrase
+      const existingSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.SEED_PHRASE);
+      if (existingSeedPhrase) {
+        // If we already have a seed phrase stored, just set backup as confirmed
+        await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+        logger.info('[Wallet] Backup confirmed for existing wallet');
+        return;
+      }
+
+      // Check for temporary seed phrase
+      const tempSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      if (!tempSeedPhrase) {
+        // Check if we have a private key but no seed phrase (imported wallet)
+        const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+        if (privateKey) {
+          // For imported wallets without seed phrase, just confirm backup
+          await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+          logger.info('[Wallet] Backup confirmed for imported wallet without seed phrase');
+          return;
+        }
+        
+        const error = new Error('No seed phrase found in temporary storage');
+        logger.error('[Wallet] Failed to confirm backup: No seed phrase found');
+        throw error;
+      }
+
+      const wallet = ethers.Wallet.fromPhrase(tempSeedPhrase);
+      await secureStorage.setItem(STORAGE_KEYS.PRIVATE_KEY, wallet.privateKey);
+      await secureStorage.setItem(STORAGE_KEYS.SEED_PHRASE, tempSeedPhrase);
+      await secureStorage.deleteItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
+      await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+
+      this.wallet = wallet;
+      logger.info('[Wallet] Wallet backup confirmed and stored');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to confirm backup:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to confirm backup:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async importFromSeedPhrase(seedPhrase: string): Promise<void> {
+    try {
+      const wallet = ethers.Wallet.fromPhrase(seedPhrase);
+      
+      // Check if there's an existing private key and verify it matches
+      const existingPrivateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+      if (existingPrivateKey && existingPrivateKey !== wallet.privateKey) {
+        throw new Error('Seed phrase does not match the existing private key. Please clear the wallet first.');
+      }
+      
+      await secureStorage.setItem(STORAGE_KEYS.PRIVATE_KEY, wallet.privateKey);
+      await secureStorage.setItem(STORAGE_KEYS.SEED_PHRASE, seedPhrase);
+      // For imported wallets, we assume the user already has the seed phrase backed up
+      await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+
+      this.wallet = wallet;
+      logger.info('[Wallet] Wallet imported from seed phrase');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to import from seed phrase:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to import from seed phrase:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async importFromPrivateKey(privateKey: string): Promise<void> {
+    try {
+      // Always normalize private key to have 0x prefix
+      let normalizedKey = privateKey.trim();
+      if (!normalizedKey.startsWith('0x')) {
+        normalizedKey = `0x${normalizedKey}`;
+      }
+
+      const wallet = new ethers.Wallet(normalizedKey);
+      
+      // Check if there's an existing seed phrase and verify it matches
+      const existingSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.SEED_PHRASE);
+      if (existingSeedPhrase) {
+        try {
+          const seedWallet = ethers.Wallet.fromPhrase(existingSeedPhrase);
+          if (seedWallet.privateKey !== wallet.privateKey) {
+            throw new Error('Private key does not match the existing seed phrase. Please clear the wallet first.');
+          }
+        } catch (seedError: unknown) {
+          if (seedError instanceof Error) {
+            // If the existing seed phrase is invalid, clear it
+            await secureStorage.deleteItem(STORAGE_KEYS.SEED_PHRASE);
+            logger.warn('[Wallet] Cleared invalid existing seed phrase');
+          } else {
+            logger.warn('[Wallet] Cleared invalid existing seed phrase');
+          }
+        }
+      }
+      
+      await secureStorage.setItem(STORAGE_KEYS.PRIVATE_KEY, normalizedKey);
+      // Clear any existing seed phrase since we're importing a private key
+      await secureStorage.deleteItem(STORAGE_KEYS.SEED_PHRASE);
+      // For imported wallets with private key, we assume the user already has it backed up
+      await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+
+      this.wallet = wallet;
+      logger.info('[Wallet] Wallet imported from private key');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to import from private key:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to import from private key:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Load the user's existing wallet for signing/sending/balance operations.
+   *
+   * IMPORTANT: This method NEVER creates or regenerates a wallet. Wallet
+   * creation is an explicit, user-driven flow (generateSeedPhrase +
+   * confirmBackup, importFromSeedPhrase, or importFromPrivateKey) that persists
+   * the private key. Silently minting a new random wallet here was a critical
+   * fund-loss bug: a transient failure to read/instantiate the stored key would
+   * previously cause the key to be DELETED and replaced with a brand-new random
+   * wallet, permanently losing access to the user's funds.
+   *
+   * Behavior:
+   *  - returns the in-memory wallet if already loaded;
+   *  - otherwise loads it from the stored private key;
+   *  - if the stored key cannot be instantiated, throws WITHOUT deleting it
+   *    (so the funds remain recoverable, e.g. after fixing keychain access);
+   *  - if no wallet exists, throws a typed "no wallet" error. Callers should
+   *    route the user to the wallet setup/import screen.
+   *
+   * The method name is retained for backward compatibility with existing call
+   * sites, but it is strictly load-only.
+   */
+  async createOrLoadWallet(): Promise<WalletType> {
+    if (this.wallet) {
+      logger.info('[Wallet] Returning existing wallet');
+      return this.wallet;
+    }
+
+    let privateKey: string | null;
+    try {
+      privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+    } catch (error: unknown) {
+      // A failure to READ secure storage is transient (locked keychain, etc.).
+      // Never destroy or replace the wallet on a read error — surface it.
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error('[Wallet] Failed to read stored private key (not regenerating):', message);
+      throw new WalletLoadError(
+        'Unable to access secure storage to load your wallet. Please try again.'
+      );
+    }
+
+    if (!privateKey) {
+      // No wallet has been set up yet. Do NOT silently create one here; wallet
+      // creation is an explicit user flow. Surface a typed error so callers can
+      // route to the setup/import screen.
+      logger.warn('[Wallet] No wallet found; wallet must be created or imported explicitly');
+      throw new NoWalletError(
+        'No wallet found. Please create or import a wallet before performing this action.'
+      );
+    }
+
+    try {
+      const wallet = new ethers.Wallet(privateKey);
+      this.wallet = wallet;
+      logger.info(`[Wallet] Loaded existing wallet: ${wallet.address}`);
+      return wallet;
+    } catch (walletError: unknown) {
+      // The stored key is present but could not be instantiated. This may be a
+      // transient issue or genuine corruption. Either way we MUST NOT delete it
+      // and mint a replacement — doing so would irreversibly lose the user's
+      // funds. Preserve the stored key and surface a typed error so the app can
+      // guide the user (retry, re-import, or contact support).
+      const message = walletError instanceof Error ? walletError.message : String(walletError);
+      logger.error('[Wallet] Stored private key could not be loaded (preserving key, not regenerating):', message);
+      throw new WalletLoadError(
+        'Your saved wallet could not be loaded. Your keys have NOT been changed. Please restart the app or re-import your wallet.'
+      );
+    }
+  }
+
+  async getWalletInfo(chainId: string): Promise<WalletInfo> {
+    try {
+      const chain = chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
+      if (!chain) {
+        throw new Error(`Chain ${chainId} not supported`);
+      }
+
+      const wallet = await this.createOrLoadWallet();
+      const provider = this.getProvider(chain.id);
+      
+      if (!provider) {
+        throw new Error(`Provider not initialized for ${chain.name}`);
+      }
+
+      if (isEthersWallet(wallet)) {
+        // Try to get balance, but handle offline scenario gracefully
+        let balance = '0';
+        try {
+          balance = ethers.formatEther(await provider.getBalance(wallet.address));
+        } catch (balanceError) {
+          logger.warn(`[Wallet] Failed to get balance for ${chainId}, using offline mode:`, balanceError);
+          // In offline mode, we can't get the balance, so we show 0
+          balance = '0';
+        }
+
+        return {
+          address: wallet.address,
+          balance,
+          type: 'evm',
+          chainId: chain.id,
+        };
+      } else {
+        throw new Error('Unsupported wallet type for getWalletInfo');
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(`[Wallet] Failed to get wallet info for chain ${chainId}:`, error);
+      } else {
+        logger.error(`[Wallet] Failed to get wallet info for chain ${chainId}:`, String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Get wallet info in offline mode (no internet required)
+   * This method only returns the wallet address without balance
+   */
+  async getWalletInfoOffline(chainId: string): Promise<WalletInfo> {
+    try {
+      const chain = SUPPORTED_CHAINS[chainId];
+      if (!chain) {
+        throw new Error(`Chain ${chainId} not supported`);
+      }
+
+      const wallet = await this.createOrLoadWallet();
+      
+      if (isEthersWallet(wallet)) {
+        return {
+          address: wallet.address,
+          balance: '0', // Offline mode - no balance available
+          type: 'evm',
+          chainId: chain.id,
+        };
+      } else {
+        throw new Error('Unsupported wallet type for getWalletInfoOffline');
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(`[Wallet] Failed to get offline wallet info for chain ${chainId}:`, error);
+      } else {
+        logger.error(`[Wallet] Failed to get offline wallet info for chain ${chainId}:`, String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Get wallet address only (no internet required)
+   * This method only returns the wallet address without any network calls
+   */
+  async getWalletAddress(): Promise<string> {
+    try {
+      const wallet = await this.createOrLoadWallet();
+      
+      if (isEthersWallet(wallet)) {
+        return wallet.address;
+      } else if (isHDNodeWallet(wallet)) {
+        return wallet.address;
+      } else {
+        // For MinimalWallet type
+        return wallet.address;
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to get wallet address:', error);
+      } else {
+        logger.error('[Wallet] Failed to get wallet address:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async signMessage(message: string): Promise<string> {
+    try {
+      const wallet = await this.createOrLoadWallet();
+      if (isEthersWallet(wallet)) {
+        return await wallet.signMessage(message);
+      } else if (isHDNodeWallet(wallet)) {
+        return await wallet.signMessage(message);
+      } else {
+        // Fallback or throw error if not a recognized wallet type
+        throw new Error('Unsupported wallet type for signing message');
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to sign message:', error);
+      } else {
+        logger.error('[Wallet] Failed to sign message:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  async signTransaction(transaction: ethers.TransactionRequest, chainId: string): Promise<string> {
+    try {
+      const wallet = await this.createOrLoadWallet();
+      const provider = this.getProvider(chainId);
+      
+      if (!provider) {
+        throw new Error(`Provider not initialized for chain ${chainId}`);
+      }
+
+      if (isEthersWallet(wallet)) {
+        const connectedWallet = wallet.connect(provider);
+        return await connectedWallet.signTransaction(transaction);
+      } else {
+        throw new Error('Unsupported wallet type for signTransaction');
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to sign transaction:', error);
+      } else {
+        logger.error('[Wallet] Failed to sign transaction:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Enhanced network status check with multiple endpoints, timeouts, and fallbacks
+   */
+  async checkNetworkStatus(chainId: string): Promise<boolean> {
+    try {
+      const chain = SUPPORTED_CHAINS[chainId];
+      if (!chain) {
+        logger.error(`[Wallet] Unsupported chain: ${chainId}`);
+        return false;
+      }
+
+      // Multiple endpoints to try
+      const endpoints = [
+        chain.rpcUrl,
+        ...(chain.backupRpcUrls || [])
+      ];
+
+      // Try each endpoint with timeout
+      for (const endpoint of endpoints) {
+        try {
+          const provider = new ethers.JsonRpcProvider(endpoint);
+          
+          // Set timeout for the request
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            setTimeout(() => reject(new Error('Network timeout')), 5000); // 5 second timeout
+          });
+
+          const blockNumberPromise = provider.getBlockNumber();
+          
+          const blockNumber = await Promise.race([blockNumberPromise, timeoutPromise]);
+          
+          if (blockNumber > 0) {
+            logger.info(`[Wallet] Network status check passed for chain ${chainId} via ${endpoint}`);
+            return true;
+          }
+        } catch (endpointError) {
+          logger.warn(`[Wallet] Endpoint ${endpoint} failed for chain ${chainId}:`, endpointError);
+          continue; // Try next endpoint
+        }
+      }
+
+      // All endpoints failed
+      logger.error(`[Wallet] All endpoints failed for chain ${chainId}`);
+      return false;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(`[Wallet] Network status check failed for chain ${chainId}:`, error);
+      } else {
+        logger.error(`[Wallet] Network status check failed for chain ${chainId}:`, String(error));
+      }
+      return false;
+    }
+  }
+
+  async estimateGas(
+    transaction: ethers.TransactionRequest,
+    chainId: string
+  ): Promise<bigint> {
+    try {
+      const provider = this.getProvider(chainId);
+      if (!provider) {
+        throw new Error(`Provider not initialized for chain ${chainId}`);
+      }
+
+      return await provider.estimateGas(transaction);
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(`[Wallet] Failed to estimate gas:`, error);
+      } else {
+        logger.error(`[Wallet] Failed to estimate gas:`, String(error));
+      }
+      throw error;
+    }
+  }
+
+  async getGasPrice(chainId: string): Promise<bigint> {
+    try {
+      const provider = this.getProvider(chainId);
+      if (!provider) {
+        throw new Error(`Provider not initialized for chain ${chainId}`);
+      }
+
+      return await provider.getFeeData().then(data => data.gasPrice || ethers.parseUnits('1', 'gwei'));
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(`[Wallet] Failed to get gas price:`, error);
+      } else {
+        logger.error(`[Wallet] Failed to get gas price:`, String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Send a token transaction using meta-transactions (native or ERC-20)
+   */
+  async hasPassword(): Promise<boolean> {
+    try {
+      const password = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
+      const hasPassword = !!password;
+      logger.info(`[Wallet] hasPassword check: ${hasPassword}`);
+      return hasPassword;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to check wallet password existence:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to check wallet password existence:', String(error));
+      }
+      return false;
+    }
+  }
+
+  // Add method to check if backup is confirmed
+  async isBackupConfirmed(): Promise<boolean> {
+    try {
+      const confirmed = await secureStorage.getItem(STORAGE_KEYS.BACKUP_CONFIRMED);
+      const isConfirmed = confirmed === 'true';
+      logger.info(`[Wallet] isBackupConfirmed check: ${isConfirmed}`);
+      return isConfirmed;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to check backup confirmation:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to check backup confirmation:', String(error));
+      }
+      return false;
+    }
+  }
+
+  // Add method to set backup confirmation
+  async setBackupConfirmed(): Promise<void> {
+    try {
+      await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
+      logger.info('[Wallet] Backup confirmation set successfully');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to set backup confirmation:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to set backup confirmation:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  public getChainConfig(chainId: string) {
+    return chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
+  }
+
+  /**
+   * Return the single configured Base Sepolia provider.
+   */
+  public getProvider(chainId: string = DEFAULT_CHAIN_ID): ethers.Provider {
+    if (chainId !== DEFAULT_CHAIN_ID) {
+      throw new Error(`Unsupported network: ${chainId}. Only Base Sepolia is supported.`);
+    }
+    return this.provider;
+  }
+
+  /**
+   * Get a provider-connected signer for the given chain.
+   *
+   * This is the sanctioned way for higher-level services (e.g. VaultService)
+   * to obtain an ethers signer without duplicating the load/connect logic or
+   * touching private key material directly. The returned signer is bound to the
+   * chain's JSON-RPC provider so it can both sign and broadcast.
+   */
+  public async getSigner(chainId: string): Promise<ethers.Wallet> {
+    const wallet = await this.createOrLoadWallet();
+    const provider = this.getProvider(chainId);
+
+    if (!provider) {
+      throw new Error(`Provider not initialized for chain ${chainId}`);
+    }
+
+    if (!isEthersWallet(wallet)) {
+      throw new Error('Unsupported wallet type for getSigner');
+    }
+
+    return wallet.connect(provider);
+  }
+
+
+  // Add logout method to clear authentication data only (not wallet data)
+  async logout(clearWalletData: boolean = false): Promise<void> {
+    try {
+      logger.info('[Wallet] Starting logout process...');
+      
+      // Clear wallet instance
+      this.wallet = null;
+      logger.info('[Wallet] Wallet instance cleared');
+      
+      if (clearWalletData) {
+        // Clear ALL wallet data including private key and seed phrase
+        logger.info('[Wallet] Clearing all wallet data as requested');
+        const allKeysToDelete = [
+          STORAGE_KEYS.PRIVATE_KEY,
+          STORAGE_KEYS.SEED_PHRASE,
+          STORAGE_KEYS.TEMP_SEED_PHRASE,
+          STORAGE_KEYS.WALLET_PASSWORD,
+          STORAGE_KEYS.BACKUP_CONFIRMED
+        ];
+        
+        let deletedCount = 0;
+        for (const key of allKeysToDelete) {
+          try {
+            await secureStorage.deleteItem(key);
+            logger.info(`[Wallet] Deleted wallet data key: ${key}`);
+            deletedCount++;
+          } catch (deleteError: unknown) {
+            if (deleteError instanceof Error) {
+              logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
+            } else {
+              logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
+            }
+            // Continue with other keys even if one fails
+          }
+        }
+        
+        // Also clear backup data
+        try {
+          await secureStorage.clearBackup();
+          logger.info('[Wallet] Cleared backup data');
+        } catch (backupError: unknown) {
+          logger.warn('[Wallet] Failed to clear backup data:', backupError);
+        }
+        
+        logger.info(`[Wallet] Logout with wallet deletion completed. Deleted ${deletedCount} storage keys.`);
+      } else {
+        // Only clear authentication data, preserve wallet data (private key, seed phrase)
+        // This allows users to re-authenticate with a new password without losing their wallet
+        const authKeysToDelete = [
+          STORAGE_KEYS.WALLET_PASSWORD,
+          STORAGE_KEYS.BACKUP_CONFIRMED
+        ];
+        
+        let deletedCount = 0;
+        for (const key of authKeysToDelete) {
+          try {
+            await secureStorage.deleteItem(key);
+            logger.info(`[Wallet] Deleted auth key: ${key}`);
+            deletedCount++;
+          } catch (deleteError: unknown) {
+            if (deleteError instanceof Error) {
+              logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
+            } else {
+              logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
+            }
+            // Continue with other keys even if one fails
+          }
+        }
+        
+        logger.info(`[Wallet] Logout completed. Deleted ${deletedCount} authentication keys. Wallet data preserved.`);
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to logout:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to logout:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to clear wallet with validation
+  async clearWallet(): Promise<void> {
+    try {
+      // Validate wallet consistency before clearing
+      const validation = await this.validateWalletConsistency();
+      if (!validation.isValid) {
+        logger.warn('[Wallet] Wallet consistency check failed before clearing:', validation.error);
+      }
+
+      await this.clearAllWalletData();
+      logger.info('[Wallet] Wallet cleared successfully');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to clear wallet:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to clear wallet:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to reset corrupted wallet data
+  async resetCorruptedWallet(): Promise<void> {
+    try {
+      logger.warn('[Wallet] Resetting corrupted wallet data');
+      this.wallet = null;
+      await WalletCorruptionFix.clearAllWalletData();
+      logger.info('[Wallet] Corrupted wallet data cleared successfully');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to reset corrupted wallet:', error);
+      } else {
+        logger.error('[Wallet] Failed to reset corrupted wallet:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to check and fix corrupted wallet data
+  async checkAndFixCorruptedWallet(): Promise<boolean> {
+    try {
+      // Use the dedicated corruption fix utility
+      const wasFixed = await WalletCorruptionFix.checkAndFixCorruption();
+      
+      if (wasFixed) {
+        logger.info('[Wallet] Wallet corruption was fixed successfully');
+      } else {
+        logger.info('[Wallet] No wallet corruption detected');
+      }
+      
+      return wasFixed;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to check and fix corrupted wallet:', error);
+      } else {
+        logger.error('[Wallet] Failed to check and fix corrupted wallet:', String(error));
+      }
+      return false;
+    }
+  }
+
+  // Add method to clear transaction history
+  async clearTransactionHistory(): Promise<void> {
+    try {
+      logger.info('[Wallet] Clearing transaction history...');
+      
+      // Clear transaction history from storage
+      await secureStorage.deleteItem('transaction_history');
+      
+      logger.info('[Wallet] Transaction history cleared successfully');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to clear transaction history:', error);
+      } else {
+        logger.error('[Wallet] Failed to clear transaction history:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to verify wallet password
+  async verifyWalletPassword(password: string): Promise<boolean> {
+    try {
+      const storedPasswordHash = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
+      
+      if (!storedPasswordHash) {
+        logger.warn('[Wallet] No stored password hash found');
+        return false;
+      }
+
+      // Check if this is a legacy plain text password and migrate it
+      if (!PasswordHasher.isSecureHash(storedPasswordHash)) {
+        logger.info('[Wallet] Migrating legacy plain text password to secure hash');
+        const hashedPassword = PasswordHasher.hashPassword(password);
+        await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
+        return true; // Legacy password was plain text, so if it matches, migration is successful
+      }
+
+      // Verify against the stored hash
+      const isValid = PasswordHasher.verifyPassword(password, storedPasswordHash);
+      
+      if (isValid) {
+        logger.info('[Wallet] Password verification successful');
+      } else {
+        logger.warn('[Wallet] Password verification failed');
+      }
+      
+      return isValid;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to verify wallet password:', error);
+      } else {
+        logger.error('[Wallet] Failed to verify wallet password:', String(error));
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Check if password migration is needed and handle it
+   */
+  async checkAndMigratePassword(): Promise<{
+    needsMigration: boolean;
+    migrationRequired: boolean;
+    error?: string;
+  }> {
+    try {
+      const needsMigration = await PasswordMigration.isMigrationNeeded();
+      
+      if (!needsMigration) {
+        return {
+          needsMigration: false,
+          migrationRequired: false
+        };
+      }
+
+      // Check if there's a stored password that needs migration
+      const storedPassword = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
+      
+      if (!storedPassword) {
+        // No password to migrate
+        return {
+          needsMigration: true,
+          migrationRequired: false
+        };
+      }
+
+      // Check if it's a legacy plain text password
+      if (!PasswordHasher.isSecureHash(storedPassword)) {
+        return {
+          needsMigration: true,
+          migrationRequired: true,
+          error: 'Password security upgrade required. Please re-enter your password.'
+        };
+      }
+
+      return {
+        needsMigration: true,
+        migrationRequired: false
+      };
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to check password migration:', error);
+      } else {
+        logger.error('[Wallet] Failed to check password migration:', String(error));
+      }
+      return {
+        needsMigration: false,
+        migrationRequired: false,
+        error: 'Failed to check password migration status'
+      };
+    }
+  }
+
+  /**
+   * Migrate a user's password to secure hash format
+   */
+  async migrateUserPassword(plainTextPassword: string): Promise<{
+    success: boolean;
+    error?: string;
+  }> {
+    try {
+      logger.info('[Wallet] Starting password migration...');
+      
+      // Hash the plain text password
+      const hashedPassword = PasswordHasher.hashPassword(plainTextPassword);
+      
+      // Store the hashed password
+      await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
+      
+      logger.info('[Wallet] Password migration completed successfully');
+      return {
+        success: true
+      };
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to migrate password:', error);
+      } else {
+        logger.error('[Wallet] Failed to migrate password:', String(error));
+      }
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error)
+      };
+    }
+  }
+
+  // Add method to get seed phrase (requires authentication)
+  async getSeedPhrase(): Promise<string> {
+    try {
+      const seedPhrase = await secureStorage.getSensitiveItem(STORAGE_KEYS.SEED_PHRASE);
+      if (!seedPhrase) {
+        throw new Error('No seed phrase found. This wallet may have been imported with a private key only.');
+      }
+      return seedPhrase;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to get seed phrase:', error);
+      } else {
+        logger.error('[Wallet] Failed to get seed phrase:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to export private key (requires authentication)
+  async exportPrivateKey(): Promise<string> {
+    try {
+      const privateKey = await secureStorage.getSensitiveItem(STORAGE_KEYS.PRIVATE_KEY);
+      if (!privateKey) {
+        throw new Error('No private key found');
+      }
+      return privateKey;
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error('[Wallet] Failed to export private key:', error);
+      } else {
+        logger.error('[Wallet] Failed to export private key:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  // Add method to clear all wallet data (for wallet deletion)
+  async clearAllWalletData(): Promise<void> {
+    try {
+      logger.info('[Wallet] Starting complete wallet data deletion...');
+      
+      // Clear wallet instance
+      this.wallet = null;
+      logger.info('[Wallet] Wallet instance cleared');
+      
+      // Clear ALL stored data including wallet data
+      const allKeysToDelete = [
+        STORAGE_KEYS.PRIVATE_KEY,
+        STORAGE_KEYS.SEED_PHRASE,
+        STORAGE_KEYS.TEMP_SEED_PHRASE,
+        STORAGE_KEYS.WALLET_PASSWORD,
+        STORAGE_KEYS.BACKUP_CONFIRMED
+      ];
+      
+      let deletedCount = 0;
+      for (const key of allKeysToDelete) {
+        try {
+          await secureStorage.deleteItem(key);
+          logger.info(`[Wallet] Deleted all wallet data key: ${key}`);
+          deletedCount++;
+        } catch (deleteError: unknown) {
+          if (deleteError instanceof Error) {
+            logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
+          } else {
+            logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
+          }
+          // Continue with other keys even if one fails
+        }
+      }
+      
+      // Also clear backup data when completely deleting wallet
+      try {
+        await secureStorage.clearBackup();
+        logger.info('[Wallet] Cleared backup data');
+      } catch (backupError: unknown) {
+        logger.warn('[Wallet] Failed to clear backup data:', backupError);
+      }
+      
+      logger.info(`[Wallet] Complete wallet deletion completed. Deleted ${deletedCount} storage keys.`);
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        const errorMessage = error.message;
+        const errorDetails = {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        };
+        
+        logger.error('[Wallet] Failed to clear all wallet data:', errorMessage, errorDetails);
+      } else {
+        logger.error('[Wallet] Failed to clear all wallet data:', String(error));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Force sync balance from blockchain before allowing offline transactions
+   */
+  async forceBalanceSync(chainId: string): Promise<{ success: boolean; balance?: string; error?: string }> {
+    try {
+      logger.info(`[Wallet] Force syncing balance for chain ${chainId}`);
+      
+      // Check if we can connect to the network
+      const isOnline = await this.checkNetworkStatus(chainId);
+      if (!isOnline) {
+        return {
+          success: false,
+          error: 'Cannot sync balance: network is offline'
+        };
+      }
+
+      const wallet = await this.createOrLoadWallet();
+      const provider = this.getProvider(chainId);
+      
+      if (!provider) {
+        return {
+          success: false,
+          error: `Provider not initialized for chain ${chainId}`
+        };
+      }
+
+      if (isEthersWallet(wallet)) {
+        const connectedWallet = wallet.connect(provider);
+        
+        // Add timeout for balance fetch
+        const balancePromise = provider.getBalance(connectedWallet.address);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('Balance fetch timeout')), 10000); // 10 second timeout
+        });
+        
+        const balance = await Promise.race([balancePromise, timeoutPromise]);
+        
+        // Validate balance is reasonable
+        if (balance < 0) {
+          return {
+            success: false,
+            error: 'Invalid balance received from network'
+          };
+        }
+        
+        // Store the synced balance for offline use
+        await this.storeSyncedBalance(chainId, balance.toString());
+        
+        logger.info(`[Wallet] Balance synced successfully for chain ${chainId}`, {
+          address: connectedWallet.address,
+          balance: balance.toString()
+        });
+        
+        return {
+          success: true,
+          balance: balance.toString()
+        };
+      } else {
+        return {
+          success: false,
+          error: 'Unsupported wallet type for balance sync'
+        };
+      }
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`[Wallet] Force balance sync failed for chain ${chainId}:`, errorMessage);
+      
+      // Provide more specific error messages
+      if (errorMessage.includes('timeout')) {
+        return {
+          success: false,
+          error: 'Balance sync timed out. Please check your internet connection.'
+        };
+      } else if (errorMessage.includes('network')) {
+        return {
+          success: false,
+          error: 'Network error during balance sync. Please try again.'
+        };
+      } else if (errorMessage.includes('provider')) {
+        return {
+          success: false,
+          error: 'Blockchain provider error. Please try again later.'
+        };
+      } else {
+        return {
+          success: false,
+          error: `Balance sync failed: ${errorMessage}`
+        };
+      }
+    }
+  }
+
+  /**
+   * Store synced balance for offline use
+   */
+  private async storeSyncedBalance(chainId: string, balance: string): Promise<void> {
+    try {
+      const key = `synced_balance_${chainId}`;
+      const balanceData = {
+        balance,
+        timestamp: Date.now(),
+        chainId
+      };
+      await AsyncStorage.setItem(key, JSON.stringify(balanceData));
+      logger.info(`[Wallet] Stored synced balance for chain ${chainId}`, balanceData);
+    } catch (error: unknown) {
+      logger.error(`[Wallet] Failed to store synced balance for chain ${chainId}:`, error);
+    }
+  }
+
+  /**
+   * Get stored synced balance
+   */
+  async getStoredSyncedBalance(chainId: string): Promise<{ balance: string; timestamp: number } | null> {
+    try {
+      const key = `synced_balance_${chainId}`;
+      const stored = await AsyncStorage.getItem(key);
+      if (!stored) return null;
+      
+      const balanceData = JSON.parse(stored);
+      return {
+        balance: balanceData.balance,
+        timestamp: balanceData.timestamp
+      };
+    } catch (error: unknown) {
+      logger.error(`[Wallet] Failed to get stored synced balance for chain ${chainId}:`, error);
+      return null;
+    }
+  }
+}
