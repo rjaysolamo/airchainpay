@@ -16,16 +16,6 @@ const STORAGE_KEYS = {
   BACKUP_CONFIRMED: 'backup_confirmed'
 } as const;
 
-// Validate storage keys on initialization
-console.log('[Wallet] Storage keys initialized:', STORAGE_KEYS);
-Object.entries(STORAGE_KEYS).forEach(([key, value]) => {
-  if (!value || typeof value !== 'string') {
-    console.error(`[MultiChain] Invalid storage key ${key}:`, value);
-  } else {
-    console.log(`[MultiChain] Valid storage key ${key}:`, value);
-  }
-});
-
 export interface WalletInfo {
   address: string;
   balance: string;
@@ -92,9 +82,9 @@ export class MultiChainWalletManager {
 
   async hasWallet(): Promise<boolean> {
     try {
-const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
+      const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       if (!privateKey) {
-        logger.info('[MultiChain] No private key found');
+        logger.info('[Wallet] No private key found');
         return false;
       }
 
@@ -103,27 +93,27 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           privateKey === '0xtrue' || privateKey === '0xfalse' ||
           privateKey === 'null' || privateKey === 'undefined' ||
           privateKey === 'NaN' || privateKey === '0xNaN') {
-        logger.warn('[MultiChain] Corrupted private key detected:', privateKey);
+        logger.warn('[Wallet] Corrupted private key detected:', privateKey);
         return false;
       }
 
       // Check if private key format is valid
       if (!privateKey.startsWith('0x') || privateKey.length !== 66) {
-        logger.warn('[MultiChain] Invalid private key format detected:', privateKey);
+        logger.warn('[Wallet] Invalid private key format detected:', privateKey);
         return false;
       }
 
       // Additional validation: try to create a wallet with the private key
       try {
         new ethers.Wallet(privateKey);
-        logger.info('[MultiChain] Private key validation successful');
+        logger.info('[Wallet] Private key validation successful');
       } catch (validationError) {
-        logger.warn('[MultiChain] Private key validation failed:', validationError);
+        logger.warn('[Wallet] Private key validation failed:', validationError);
         return false;
       }
 
       const hasWallet = true;
-      logger.info(`[MultiChain] hasWallet check: ${hasWallet}`);
+      logger.info(`[Wallet] hasWallet check: ${hasWallet}`);
       return hasWallet;
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -134,9 +124,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to check wallet existence:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to check wallet existence:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to check wallet existence:', String(error));
+        logger.error('[Wallet] Failed to check wallet existence:', String(error));
       }
       return false;
     }
@@ -155,9 +145,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to check temporary seed phrase existence:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to check temporary seed phrase existence:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to check temporary seed phrase existence:', String(error));
+        logger.error('[Wallet] Failed to check temporary seed phrase existence:', String(error));
       }
       return false;
     }
@@ -166,7 +156,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   async clearTemporarySeedPhrase(): Promise<void> {
     try {
       await secureStorage.deleteItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
-      logger.info('[MultiChain] Temporary seed phrase cleared');
+      logger.info('[Wallet] Temporary seed phrase cleared');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -176,9 +166,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to clear temporary seed phrase:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to clear temporary seed phrase:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to clear temporary seed phrase:', String(error));
+        logger.error('[Wallet] Failed to clear temporary seed phrase:', String(error));
       }
       throw error;
     }
@@ -195,7 +185,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       const securityLevel = await secureStorage.getSecurityLevel();
       const keychainAvailable = await secureStorage.isKeychainAvailable();
       
-      logger.info('[MultiChain] Storage state:', {
+      logger.info('[Wallet] Storage state:', {
         hasPrivateKey: !!privateKey,
         hasSeedPhrase: !!seedPhrase,
         hasTempSeedPhrase: !!tempSeedPhrase,
@@ -206,9 +196,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       });
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to log storage state:', error);
+        logger.error('[Wallet] Failed to log storage state:', error);
       } else {
-        logger.error('[MultiChain] Failed to log storage state:', String(error));
+        logger.error('[Wallet] Failed to log storage state:', String(error));
       }
     }
   }
@@ -271,13 +261,13 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       const seedPhrase = wallet.mnemonic?.phrase;
       if (!seedPhrase) {
         const error = new Error('Failed to generate seed phrase');
-        logger.error('[MultiChain] Failed to generate seed phrase: No mnemonic phrase generated');
+        logger.error('[Wallet] Failed to generate seed phrase: No mnemonic phrase generated');
         throw error;
       }
       
       // Store temporarily until backup is confirmed
       await secureStorage.setItem(STORAGE_KEYS.TEMP_SEED_PHRASE, seedPhrase);
-      logger.info('[MultiChain] Temporary seed phrase stored successfully');
+      logger.info('[Wallet] Temporary seed phrase stored successfully');
       
       // Verify storage
       const storedSeedPhrase = await secureStorage.getItem(STORAGE_KEYS.TEMP_SEED_PHRASE);
@@ -295,9 +285,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to generate seed phrase:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to generate seed phrase:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to generate seed phrase:', String(error));
+        logger.error('[Wallet] Failed to generate seed phrase:', String(error));
       }
       throw error;
     }
@@ -308,7 +298,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // Hash the password before storing
       const hashedPassword = PasswordHasher.hashPassword(password);
       await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
-      logger.info('[MultiChain] Wallet password hashed and stored successfully');
+      logger.info('[Wallet] Wallet password hashed and stored successfully');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -318,9 +308,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to set wallet password:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to set wallet password:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to set wallet password:', String(error));
+        logger.error('[Wallet] Failed to set wallet password:', String(error));
       }
       throw error;
     }
@@ -336,7 +326,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       if (existingSeedPhrase) {
         // If we already have a seed phrase stored, just set backup as confirmed
         await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
-        logger.info('[MultiChain] Backup confirmed for existing wallet');
+        logger.info('[Wallet] Backup confirmed for existing wallet');
         return;
       }
 
@@ -348,12 +338,12 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         if (privateKey) {
           // For imported wallets without seed phrase, just confirm backup
           await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
-          logger.info('[MultiChain] Backup confirmed for imported wallet without seed phrase');
+          logger.info('[Wallet] Backup confirmed for imported wallet without seed phrase');
           return;
         }
         
         const error = new Error('No seed phrase found in temporary storage');
-        logger.error('[MultiChain] Failed to confirm backup: No seed phrase found');
+        logger.error('[Wallet] Failed to confirm backup: No seed phrase found');
         throw error;
       }
 
@@ -364,7 +354,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
 
       this.wallet = wallet;
-      logger.info('[MultiChain] Wallet backup confirmed and stored');
+      logger.info('[Wallet] Wallet backup confirmed and stored');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -374,9 +364,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to confirm backup:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to confirm backup:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to confirm backup:', String(error));
+        logger.error('[Wallet] Failed to confirm backup:', String(error));
       }
       throw error;
     }
@@ -398,7 +388,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
 
       this.wallet = wallet;
-      logger.info('[MultiChain] Wallet imported from seed phrase');
+      logger.info('[Wallet] Wallet imported from seed phrase');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -408,9 +398,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to import from seed phrase:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to import from seed phrase:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to import from seed phrase:', String(error));
+        logger.error('[Wallet] Failed to import from seed phrase:', String(error));
       }
       throw error;
     }
@@ -438,9 +428,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           if (seedError instanceof Error) {
             // If the existing seed phrase is invalid, clear it
             await secureStorage.deleteItem(STORAGE_KEYS.SEED_PHRASE);
-            logger.warn('[MultiChain] Cleared invalid existing seed phrase');
+            logger.warn('[Wallet] Cleared invalid existing seed phrase');
           } else {
-            logger.warn('[MultiChain] Cleared invalid existing seed phrase');
+            logger.warn('[Wallet] Cleared invalid existing seed phrase');
           }
         }
       }
@@ -452,7 +442,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
 
       this.wallet = wallet;
-      logger.info('[MultiChain] Wallet imported from private key');
+      logger.info('[Wallet] Wallet imported from private key');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -462,9 +452,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to import from private key:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to import from private key:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to import from private key:', String(error));
+        logger.error('[Wallet] Failed to import from private key:', String(error));
       }
       throw error;
     }
@@ -494,7 +484,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
    */
   async createOrLoadWallet(): Promise<WalletType> {
     if (this.wallet) {
-      logger.info('[MultiChain] Returning existing wallet');
+      logger.info('[Wallet] Returning existing wallet');
       return this.wallet;
     }
 
@@ -505,7 +495,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // A failure to READ secure storage is transient (locked keychain, etc.).
       // Never destroy or replace the wallet on a read error — surface it.
       const message = error instanceof Error ? error.message : String(error);
-      logger.error('[MultiChain] Failed to read stored private key (not regenerating):', message);
+      logger.error('[Wallet] Failed to read stored private key (not regenerating):', message);
       throw new WalletLoadError(
         'Unable to access secure storage to load your wallet. Please try again.'
       );
@@ -515,7 +505,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // No wallet has been set up yet. Do NOT silently create one here; wallet
       // creation is an explicit user flow. Surface a typed error so callers can
       // route to the setup/import screen.
-      logger.warn('[MultiChain] No wallet found; wallet must be created or imported explicitly');
+      logger.warn('[Wallet] No wallet found; wallet must be created or imported explicitly');
       throw new NoWalletError(
         'No wallet found. Please create or import a wallet before performing this action.'
       );
@@ -524,7 +514,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
     try {
       const wallet = new ethers.Wallet(privateKey);
       this.wallet = wallet;
-      logger.info(`[MultiChain] Loaded existing wallet: ${wallet.address}`);
+      logger.info(`[Wallet] Loaded existing wallet: ${wallet.address}`);
       return wallet;
     } catch (walletError: unknown) {
       // The stored key is present but could not be instantiated. This may be a
@@ -533,7 +523,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // funds. Preserve the stored key and surface a typed error so the app can
       // guide the user (retry, re-import, or contact support).
       const message = walletError instanceof Error ? walletError.message : String(walletError);
-      logger.error('[MultiChain] Stored private key could not be loaded (preserving key, not regenerating):', message);
+      logger.error('[Wallet] Stored private key could not be loaded (preserving key, not regenerating):', message);
       throw new WalletLoadError(
         'Your saved wallet could not be loaded. Your keys have NOT been changed. Please restart the app or re-import your wallet.'
       );
@@ -560,7 +550,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         try {
           balance = ethers.formatEther(await provider.getBalance(wallet.address));
         } catch (balanceError) {
-          logger.warn(`[MultiChain] Failed to get balance for ${chainId}, using offline mode:`, balanceError);
+          logger.warn(`[Wallet] Failed to get balance for ${chainId}, using offline mode:`, balanceError);
           // In offline mode, we can't get the balance, so we show 0
           balance = '0';
         }
@@ -576,9 +566,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error(`[MultiChain] Failed to get wallet info for chain ${chainId}:`, error);
+        logger.error(`[Wallet] Failed to get wallet info for chain ${chainId}:`, error);
       } else {
-        logger.error(`[MultiChain] Failed to get wallet info for chain ${chainId}:`, String(error));
+        logger.error(`[Wallet] Failed to get wallet info for chain ${chainId}:`, String(error));
       }
       throw error;
     }
@@ -609,9 +599,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error(`[MultiChain] Failed to get offline wallet info for chain ${chainId}:`, error);
+        logger.error(`[Wallet] Failed to get offline wallet info for chain ${chainId}:`, error);
       } else {
-        logger.error(`[MultiChain] Failed to get offline wallet info for chain ${chainId}:`, String(error));
+        logger.error(`[Wallet] Failed to get offline wallet info for chain ${chainId}:`, String(error));
       }
       throw error;
     }
@@ -635,9 +625,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to get wallet address:', error);
+        logger.error('[Wallet] Failed to get wallet address:', error);
       } else {
-        logger.error('[MultiChain] Failed to get wallet address:', String(error));
+        logger.error('[Wallet] Failed to get wallet address:', String(error));
       }
       throw error;
     }
@@ -656,9 +646,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to sign message:', error);
+        logger.error('[Wallet] Failed to sign message:', error);
       } else {
-        logger.error('[MultiChain] Failed to sign message:', String(error));
+        logger.error('[Wallet] Failed to sign message:', String(error));
       }
       throw error;
     }
@@ -681,9 +671,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to sign transaction:', error);
+        logger.error('[Wallet] Failed to sign transaction:', error);
       } else {
-        logger.error('[MultiChain] Failed to sign transaction:', String(error));
+        logger.error('[Wallet] Failed to sign transaction:', String(error));
       }
       throw error;
     }
@@ -696,7 +686,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
     try {
       const chain = SUPPORTED_CHAINS[chainId];
       if (!chain) {
-        logger.error(`[MultiChain] Unsupported chain: ${chainId}`);
+        logger.error(`[Wallet] Unsupported chain: ${chainId}`);
         return false;
       }
 
@@ -721,23 +711,23 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           const blockNumber = await Promise.race([blockNumberPromise, timeoutPromise]);
           
           if (blockNumber > 0) {
-            logger.info(`[MultiChain] Network status check passed for chain ${chainId} via ${endpoint}`);
+            logger.info(`[Wallet] Network status check passed for chain ${chainId} via ${endpoint}`);
             return true;
           }
         } catch (endpointError) {
-          logger.warn(`[MultiChain] Endpoint ${endpoint} failed for chain ${chainId}:`, endpointError);
+          logger.warn(`[Wallet] Endpoint ${endpoint} failed for chain ${chainId}:`, endpointError);
           continue; // Try next endpoint
         }
       }
 
       // All endpoints failed
-      logger.error(`[MultiChain] All endpoints failed for chain ${chainId}`);
+      logger.error(`[Wallet] All endpoints failed for chain ${chainId}`);
       return false;
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error(`[MultiChain] Network status check failed for chain ${chainId}:`, error);
+        logger.error(`[Wallet] Network status check failed for chain ${chainId}:`, error);
       } else {
-        logger.error(`[MultiChain] Network status check failed for chain ${chainId}:`, String(error));
+        logger.error(`[Wallet] Network status check failed for chain ${chainId}:`, String(error));
       }
       return false;
     }
@@ -756,9 +746,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       return await provider.estimateGas(transaction);
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error(`[MultiChain] Failed to estimate gas:`, error);
+        logger.error(`[Wallet] Failed to estimate gas:`, error);
       } else {
-        logger.error(`[MultiChain] Failed to estimate gas:`, String(error));
+        logger.error(`[Wallet] Failed to estimate gas:`, String(error));
       }
       throw error;
     }
@@ -774,9 +764,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       return await provider.getFeeData().then(data => data.gasPrice || ethers.parseUnits('1', 'gwei'));
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error(`[MultiChain] Failed to get gas price:`, error);
+        logger.error(`[Wallet] Failed to get gas price:`, error);
       } else {
-        logger.error(`[MultiChain] Failed to get gas price:`, String(error));
+        logger.error(`[Wallet] Failed to get gas price:`, String(error));
       }
       throw error;
     }
@@ -789,7 +779,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
     try {
       const password = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
       const hasPassword = !!password;
-      logger.info(`[MultiChain] hasPassword check: ${hasPassword}`);
+      logger.info(`[Wallet] hasPassword check: ${hasPassword}`);
       return hasPassword;
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -800,9 +790,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to check wallet password existence:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to check wallet password existence:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to check wallet password existence:', String(error));
+        logger.error('[Wallet] Failed to check wallet password existence:', String(error));
       }
       return false;
     }
@@ -813,7 +803,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
     try {
       const confirmed = await secureStorage.getItem(STORAGE_KEYS.BACKUP_CONFIRMED);
       const isConfirmed = confirmed === 'true';
-      logger.info(`[MultiChain] isBackupConfirmed check: ${isConfirmed}`);
+      logger.info(`[Wallet] isBackupConfirmed check: ${isConfirmed}`);
       return isConfirmed;
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -824,9 +814,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to check backup confirmation:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to check backup confirmation:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to check backup confirmation:', String(error));
+        logger.error('[Wallet] Failed to check backup confirmation:', String(error));
       }
       return false;
     }
@@ -836,7 +826,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   async setBackupConfirmed(): Promise<void> {
     try {
       await secureStorage.setItem(STORAGE_KEYS.BACKUP_CONFIRMED, 'true');
-      logger.info('[MultiChain] Backup confirmation set successfully');
+      logger.info('[Wallet] Backup confirmation set successfully');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -846,9 +836,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to set backup confirmation:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to set backup confirmation:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to set backup confirmation:', String(error));
+        logger.error('[Wallet] Failed to set backup confirmation:', String(error));
       }
       throw error;
     }
@@ -895,15 +885,15 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   // Add logout method to clear authentication data only (not wallet data)
   async logout(clearWalletData: boolean = false): Promise<void> {
     try {
-      logger.info('[MultiChain] Starting logout process...');
+      logger.info('[Wallet] Starting logout process...');
       
       // Clear wallet instance
       this.wallet = null;
-      logger.info('[MultiChain] Wallet instance cleared');
+      logger.info('[Wallet] Wallet instance cleared');
       
       if (clearWalletData) {
         // Clear ALL wallet data including private key and seed phrase
-        logger.info('[MultiChain] Clearing all wallet data as requested');
+        logger.info('[Wallet] Clearing all wallet data as requested');
         const allKeysToDelete = [
           STORAGE_KEYS.PRIVATE_KEY,
           STORAGE_KEYS.SEED_PHRASE,
@@ -916,13 +906,13 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         for (const key of allKeysToDelete) {
           try {
             await secureStorage.deleteItem(key);
-            logger.info(`[MultiChain] Deleted wallet data key: ${key}`);
+            logger.info(`[Wallet] Deleted wallet data key: ${key}`);
             deletedCount++;
           } catch (deleteError: unknown) {
             if (deleteError instanceof Error) {
-              logger.warn(`[MultiChain] Failed to delete ${key}:`, deleteError);
+              logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
             } else {
-              logger.warn(`[MultiChain] Failed to delete ${key}:`, String(deleteError));
+              logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
             }
             // Continue with other keys even if one fails
           }
@@ -931,12 +921,12 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         // Also clear backup data
         try {
           await secureStorage.clearBackup();
-          logger.info('[MultiChain] Cleared backup data');
+          logger.info('[Wallet] Cleared backup data');
         } catch (backupError: unknown) {
-          logger.warn('[MultiChain] Failed to clear backup data:', backupError);
+          logger.warn('[Wallet] Failed to clear backup data:', backupError);
         }
         
-        logger.info(`[MultiChain] Logout with wallet deletion completed. Deleted ${deletedCount} storage keys.`);
+        logger.info(`[Wallet] Logout with wallet deletion completed. Deleted ${deletedCount} storage keys.`);
       } else {
         // Only clear authentication data, preserve wallet data (private key, seed phrase)
         // This allows users to re-authenticate with a new password without losing their wallet
@@ -949,19 +939,19 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         for (const key of authKeysToDelete) {
           try {
             await secureStorage.deleteItem(key);
-            logger.info(`[MultiChain] Deleted auth key: ${key}`);
+            logger.info(`[Wallet] Deleted auth key: ${key}`);
             deletedCount++;
           } catch (deleteError: unknown) {
             if (deleteError instanceof Error) {
-              logger.warn(`[MultiChain] Failed to delete ${key}:`, deleteError);
+              logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
             } else {
-              logger.warn(`[MultiChain] Failed to delete ${key}:`, String(deleteError));
+              logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
             }
             // Continue with other keys even if one fails
           }
         }
         
-        logger.info(`[MultiChain] Logout completed. Deleted ${deletedCount} authentication keys. Wallet data preserved.`);
+        logger.info(`[Wallet] Logout completed. Deleted ${deletedCount} authentication keys. Wallet data preserved.`);
       }
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -972,9 +962,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to logout:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to logout:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to logout:', String(error));
+        logger.error('[Wallet] Failed to logout:', String(error));
       }
       throw error;
     }
@@ -986,11 +976,11 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // Validate wallet consistency before clearing
       const validation = await this.validateWalletConsistency();
       if (!validation.isValid) {
-        logger.warn('[MultiChain] Wallet consistency check failed before clearing:', validation.error);
+        logger.warn('[Wallet] Wallet consistency check failed before clearing:', validation.error);
       }
 
       await this.clearAllWalletData();
-      logger.info('[MultiChain] Wallet cleared successfully');
+      logger.info('[Wallet] Wallet cleared successfully');
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -1000,9 +990,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to clear wallet:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to clear wallet:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to clear wallet:', String(error));
+        logger.error('[Wallet] Failed to clear wallet:', String(error));
       }
       throw error;
     }
@@ -1011,15 +1001,15 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   // Add method to reset corrupted wallet data
   async resetCorruptedWallet(): Promise<void> {
     try {
-      logger.warn('[MultiChain] Resetting corrupted wallet data');
+      logger.warn('[Wallet] Resetting corrupted wallet data');
       this.wallet = null;
       await WalletCorruptionFix.clearAllWalletData();
-      logger.info('[MultiChain] Corrupted wallet data cleared successfully');
+      logger.info('[Wallet] Corrupted wallet data cleared successfully');
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to reset corrupted wallet:', error);
+        logger.error('[Wallet] Failed to reset corrupted wallet:', error);
       } else {
-        logger.error('[MultiChain] Failed to reset corrupted wallet:', String(error));
+        logger.error('[Wallet] Failed to reset corrupted wallet:', String(error));
       }
       throw error;
     }
@@ -1032,17 +1022,17 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       const wasFixed = await WalletCorruptionFix.checkAndFixCorruption();
       
       if (wasFixed) {
-        logger.info('[MultiChain] Wallet corruption was fixed successfully');
+        logger.info('[Wallet] Wallet corruption was fixed successfully');
       } else {
-        logger.info('[MultiChain] No wallet corruption detected');
+        logger.info('[Wallet] No wallet corruption detected');
       }
       
       return wasFixed;
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to check and fix corrupted wallet:', error);
+        logger.error('[Wallet] Failed to check and fix corrupted wallet:', error);
       } else {
-        logger.error('[MultiChain] Failed to check and fix corrupted wallet:', String(error));
+        logger.error('[Wallet] Failed to check and fix corrupted wallet:', String(error));
       }
       return false;
     }
@@ -1051,17 +1041,17 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   // Add method to clear transaction history
   async clearTransactionHistory(): Promise<void> {
     try {
-      logger.info('[MultiChain] Clearing transaction history...');
+      logger.info('[Wallet] Clearing transaction history...');
       
       // Clear transaction history from storage
       await secureStorage.deleteItem('transaction_history');
       
-      logger.info('[MultiChain] Transaction history cleared successfully');
+      logger.info('[Wallet] Transaction history cleared successfully');
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to clear transaction history:', error);
+        logger.error('[Wallet] Failed to clear transaction history:', error);
       } else {
-        logger.error('[MultiChain] Failed to clear transaction history:', String(error));
+        logger.error('[Wallet] Failed to clear transaction history:', String(error));
       }
       throw error;
     }
@@ -1073,13 +1063,13 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       const storedPasswordHash = await secureStorage.getItem(STORAGE_KEYS.WALLET_PASSWORD);
       
       if (!storedPasswordHash) {
-        logger.warn('[MultiChain] No stored password hash found');
+        logger.warn('[Wallet] No stored password hash found');
         return false;
       }
 
       // Check if this is a legacy plain text password and migrate it
       if (!PasswordHasher.isSecureHash(storedPasswordHash)) {
-        logger.info('[MultiChain] Migrating legacy plain text password to secure hash');
+        logger.info('[Wallet] Migrating legacy plain text password to secure hash');
         const hashedPassword = PasswordHasher.hashPassword(password);
         await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
         return true; // Legacy password was plain text, so if it matches, migration is successful
@@ -1089,17 +1079,17 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       const isValid = PasswordHasher.verifyPassword(password, storedPasswordHash);
       
       if (isValid) {
-        logger.info('[MultiChain] Password verification successful');
+        logger.info('[Wallet] Password verification successful');
       } else {
-        logger.warn('[MultiChain] Password verification failed');
+        logger.warn('[Wallet] Password verification failed');
       }
       
       return isValid;
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to verify wallet password:', error);
+        logger.error('[Wallet] Failed to verify wallet password:', error);
       } else {
-        logger.error('[MultiChain] Failed to verify wallet password:', String(error));
+        logger.error('[Wallet] Failed to verify wallet password:', String(error));
       }
       return false;
     }
@@ -1149,9 +1139,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       };
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to check password migration:', error);
+        logger.error('[Wallet] Failed to check password migration:', error);
       } else {
-        logger.error('[MultiChain] Failed to check password migration:', String(error));
+        logger.error('[Wallet] Failed to check password migration:', String(error));
       }
       return {
         needsMigration: false,
@@ -1169,7 +1159,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
     error?: string;
   }> {
     try {
-      logger.info('[MultiChain] Starting password migration...');
+      logger.info('[Wallet] Starting password migration...');
       
       // Hash the plain text password
       const hashedPassword = PasswordHasher.hashPassword(plainTextPassword);
@@ -1177,15 +1167,15 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // Store the hashed password
       await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, hashedPassword);
       
-      logger.info('[MultiChain] Password migration completed successfully');
+      logger.info('[Wallet] Password migration completed successfully');
       return {
         success: true
       };
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to migrate password:', error);
+        logger.error('[Wallet] Failed to migrate password:', error);
       } else {
-        logger.error('[MultiChain] Failed to migrate password:', String(error));
+        logger.error('[Wallet] Failed to migrate password:', String(error));
       }
       return {
         success: false,
@@ -1204,9 +1194,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       return seedPhrase;
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to get seed phrase:', error);
+        logger.error('[Wallet] Failed to get seed phrase:', error);
       } else {
-        logger.error('[MultiChain] Failed to get seed phrase:', String(error));
+        logger.error('[Wallet] Failed to get seed phrase:', String(error));
       }
       throw error;
     }
@@ -1222,9 +1212,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       return privateKey;
     } catch (error: unknown) {
       if (error instanceof Error) {
-        logger.error('[MultiChain] Failed to export private key:', error);
+        logger.error('[Wallet] Failed to export private key:', error);
       } else {
-        logger.error('[MultiChain] Failed to export private key:', String(error));
+        logger.error('[Wallet] Failed to export private key:', String(error));
       }
       throw error;
     }
@@ -1233,11 +1223,11 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
   // Add method to clear all wallet data (for wallet deletion)
   async clearAllWalletData(): Promise<void> {
     try {
-      logger.info('[MultiChain] Starting complete wallet data deletion...');
+      logger.info('[Wallet] Starting complete wallet data deletion...');
       
       // Clear wallet instance
       this.wallet = null;
-      logger.info('[MultiChain] Wallet instance cleared');
+      logger.info('[Wallet] Wallet instance cleared');
       
       // Clear ALL stored data including wallet data
       const allKeysToDelete = [
@@ -1252,13 +1242,13 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       for (const key of allKeysToDelete) {
         try {
           await secureStorage.deleteItem(key);
-          logger.info(`[MultiChain] Deleted all wallet data key: ${key}`);
+          logger.info(`[Wallet] Deleted all wallet data key: ${key}`);
           deletedCount++;
         } catch (deleteError: unknown) {
           if (deleteError instanceof Error) {
-            logger.warn(`[MultiChain] Failed to delete ${key}:`, deleteError);
+            logger.warn(`[Wallet] Failed to delete ${key}:`, deleteError);
           } else {
-            logger.warn(`[MultiChain] Failed to delete ${key}:`, String(deleteError));
+            logger.warn(`[Wallet] Failed to delete ${key}:`, String(deleteError));
           }
           // Continue with other keys even if one fails
         }
@@ -1267,12 +1257,12 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       // Also clear backup data when completely deleting wallet
       try {
         await secureStorage.clearBackup();
-        logger.info('[MultiChain] Cleared backup data');
+        logger.info('[Wallet] Cleared backup data');
       } catch (backupError: unknown) {
-        logger.warn('[MultiChain] Failed to clear backup data:', backupError);
+        logger.warn('[Wallet] Failed to clear backup data:', backupError);
       }
       
-      logger.info(`[MultiChain] Complete wallet deletion completed. Deleted ${deletedCount} storage keys.`);
+      logger.info(`[Wallet] Complete wallet deletion completed. Deleted ${deletedCount} storage keys.`);
     } catch (error: unknown) {
       if (error instanceof Error) {
         const errorMessage = error.message;
@@ -1282,9 +1272,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
           stack: error.stack
         };
         
-        logger.error('[MultiChain] Failed to clear all wallet data:', errorMessage, errorDetails);
+        logger.error('[Wallet] Failed to clear all wallet data:', errorMessage, errorDetails);
       } else {
-        logger.error('[MultiChain] Failed to clear all wallet data:', String(error));
+        logger.error('[Wallet] Failed to clear all wallet data:', String(error));
       }
       throw error;
     }
@@ -1295,7 +1285,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
    */
   async forceBalanceSync(chainId: string): Promise<{ success: boolean; balance?: string; error?: string }> {
     try {
-      logger.info(`[MultiChain] Force syncing balance for chain ${chainId}`);
+      logger.info(`[Wallet] Force syncing balance for chain ${chainId}`);
       
       // Check if we can connect to the network
       const isOnline = await this.checkNetworkStatus(chainId);
@@ -1338,7 +1328,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         // Store the synced balance for offline use
         await this.storeSyncedBalance(chainId, balance.toString());
         
-        logger.info(`[MultiChain] Balance synced successfully for chain ${chainId}`, {
+        logger.info(`[Wallet] Balance synced successfully for chain ${chainId}`, {
           address: connectedWallet.address,
           balance: balance.toString()
         });
@@ -1355,7 +1345,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
       }
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`[MultiChain] Force balance sync failed for chain ${chainId}:`, errorMessage);
+      logger.error(`[Wallet] Force balance sync failed for chain ${chainId}:`, errorMessage);
       
       // Provide more specific error messages
       if (errorMessage.includes('timeout')) {
@@ -1394,9 +1384,9 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         chainId
       };
       await AsyncStorage.setItem(key, JSON.stringify(balanceData));
-      logger.info(`[MultiChain] Stored synced balance for chain ${chainId}`, balanceData);
+      logger.info(`[Wallet] Stored synced balance for chain ${chainId}`, balanceData);
     } catch (error: unknown) {
-      logger.error(`[MultiChain] Failed to store synced balance for chain ${chainId}:`, error);
+      logger.error(`[Wallet] Failed to store synced balance for chain ${chainId}:`, error);
     }
   }
 
@@ -1415,7 +1405,7 @@ const privateKey = await secureStorage.getItem(STORAGE_KEYS.PRIVATE_KEY);
         timestamp: balanceData.timestamp
       };
     } catch (error: unknown) {
-      logger.error(`[MultiChain] Failed to get stored synced balance for chain ${chainId}:`, error);
+      logger.error(`[Wallet] Failed to get stored synced balance for chain ${chainId}:`, error);
       return null;
     }
   }
