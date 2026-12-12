@@ -7,7 +7,7 @@ export interface ChainConfig {
   rpcUrl: string;
   backupRpcUrls: string[];
   nativeCurrency: {
-  name: string;
+    name: string;
     symbol: string;
     decimals: number;
   };
@@ -22,7 +22,7 @@ const rpcUrl =
 
 export const BASE_SEPOLIA_CONFIG: ChainConfig = {
   id: DEFAULT_CHAIN_ID,
-    name: 'Base Sepolia',
+  name: 'Base Sepolia',
   chainId: 84532,
   rpcUrl,
   backupRpcUrls: ['https://base-sepolia-rpc.publicnode.com'],
