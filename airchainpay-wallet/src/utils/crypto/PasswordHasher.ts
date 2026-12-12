@@ -1,3 +1,4 @@
+import 'react-native-get-random-values';
 import CryptoJS from 'crypto-js';
 import { logger } from '../Logger';
 
@@ -52,8 +53,9 @@ export class PasswordHasher {
       logger.info('[PasswordHasher] Password hashed successfully');
       return hashString;
     } catch (error) {
-      logger.error('[PasswordHasher] Failed to hash password:', error);
-      throw new Error('Failed to hash password');
+      const reason = error instanceof Error ? error.message : String(error);
+      logger.error('[PasswordHasher] Failed to hash password:', reason);
+      throw new Error(`Failed to hash password: ${reason}`);
     }
   }
 
@@ -162,7 +164,12 @@ export class PasswordHasher {
       throw new Error('Secure random number generation is unavailable');
     }
     const bytes = new Uint8Array(length);
-    cryptoObj.getRandomValues(bytes);
+    try {
+      cryptoObj.getRandomValues(bytes);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Secure random number generation failed: ${reason}`);
+    }
     return bytes;
   }
 
