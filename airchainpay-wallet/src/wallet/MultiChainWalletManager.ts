@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { DEFAULT_CHAIN_ID, SUPPORTED_CHAINS } from '../constants/AppConfig';
+import { BASE_SEPOLIA_CONFIG, DEFAULT_CHAIN_ID } from '../constants/AppConfig';
 import { logger } from '../utils/Logger';
 import { secureStorage } from '../utils/SecureStorageService';
 import { PasswordHasher } from '../utils/crypto/PasswordHasher';
@@ -70,7 +70,7 @@ export class MultiChainWalletManager {
   private readonly provider: ethers.JsonRpcProvider;
 
   private constructor() {
-    this.provider = new ethers.JsonRpcProvider(SUPPORTED_CHAINS[DEFAULT_CHAIN_ID].rpcUrl);
+    this.provider = new ethers.JsonRpcProvider(BASE_SEPOLIA_CONFIG.rpcUrl);
   }
 
   public static getInstance(): MultiChainWalletManager {
@@ -532,7 +532,7 @@ export class MultiChainWalletManager {
 
   async getWalletInfo(chainId: string): Promise<WalletInfo> {
     try {
-      const chain = SUPPORTED_CHAINS[chainId];
+      const chain = chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
       if (!chain) {
         throw new Error(`Chain ${chainId} not supported`);
       }
@@ -845,7 +845,7 @@ export class MultiChainWalletManager {
   }
 
   public getChainConfig(chainId: string) {
-    return chainId === DEFAULT_CHAIN_ID ? SUPPORTED_CHAINS[DEFAULT_CHAIN_ID] : undefined;
+    return chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
   }
 
   /**
