@@ -195,10 +195,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           ]}
         >
           <Text style={styles.title}>AirChainPay</Text>
-          <Text style={styles.subtitle}>Multi-Chain Crypto Payments</Text>
+          <Text style={styles.subtitle}>Base Sepolia Payments</Text>
         </Animated.View>
 
-        {/* Chain icons */}
+        {/* Supported network */}
         <Animated.View
           style={[
             styles.chainIconsContainer,
