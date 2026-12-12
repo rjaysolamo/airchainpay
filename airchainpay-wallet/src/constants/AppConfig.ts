@@ -20,8 +20,7 @@ export const DEFAULT_CHAIN_ID = 'base_sepolia';
 const rpcUrl =
   Constants.expoConfig?.extra?.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org';
 
-export const SUPPORTED_CHAINS: Record<string, ChainConfig> = {
-  [DEFAULT_CHAIN_ID]: {
+export const BASE_SEPOLIA_CONFIG: ChainConfig = {
     id: DEFAULT_CHAIN_ID,
     name: 'Base Sepolia',
     chainId: 84532,
@@ -34,5 +33,4 @@ export const SUPPORTED_CHAINS: Record<string, ChainConfig> = {
     },
     blockExplorer: 'https://sepolia.basescan.org',
     type: 'evm',
-  },
 };
