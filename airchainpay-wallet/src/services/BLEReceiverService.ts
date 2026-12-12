@@ -1,7 +1,7 @@
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import { Buffer } from 'buffer';
 import { ethers } from 'ethers';
-import { SUPPORTED_CHAINS } from '../constants/AppConfig';
+import { BASE_SEPOLIA_CONFIG } from '../constants/AppConfig';
 import { logger } from '../utils/Logger';
 
 const SERVICE_UUID = '0000abcd-0000-1000-8000-00805f9b34fb';
@@ -166,7 +166,7 @@ export class BLEReceiverService {
           throw new Error('Signed transaction does not match the advertised Base Sepolia ETH payment');
         }
 
-        const chain = SUPPORTED_CHAINS.base_sepolia;
+        const chain = BASE_SEPOLIA_CONFIG;
         const endpoints = [chain.rpcUrl, ...chain.backupRpcUrls];
         let receipt: ethers.TransactionReceipt | null = null;
         let broadcastHash = '';
