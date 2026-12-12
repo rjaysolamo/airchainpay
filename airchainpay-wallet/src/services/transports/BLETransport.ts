@@ -8,7 +8,7 @@ import {
   AIRCHAINPAY_CHARACTERISTIC_UUID
 } from '../../bluetooth/BluetoothManager';
 import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
-import { SUPPORTED_CHAINS } from '../../constants/AppConfig';
+import { BASE_SEPOLIA_CONFIG, DEFAULT_CHAIN_ID } from '../../constants/AppConfig';
 
 export interface BLEPaymentRequest {
   to: string;
@@ -35,7 +35,7 @@ export class BLETransport {
 
   async send(request: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
     const { to, amount, chainId, device } = request;
-    if (chainId !== 'base_sepolia' || !ethers.isAddress(to)) {
+    if (chainId !== DEFAULT_CHAIN_ID || !ethers.isAddress(to)) {
       throw new Error('A valid Base Sepolia recipient is required');
     }
     if (!/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/.test(amount) || ethers.parseEther(amount) <= 0n) {
@@ -43,7 +43,7 @@ export class BLETransport {
     }
     if (!device?.id) throw new Error('A BLE receiver must be selected');
 
-    const chain = SUPPORTED_CHAINS[chainId];
+    const chain = BASE_SEPOLIA_CONFIG;
     const provider = new ethers.JsonRpcProvider(chain.rpcUrl);
     try {
       const network = await provider.getNetwork();
