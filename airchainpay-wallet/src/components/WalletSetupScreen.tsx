@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
+import { WalletManager } from '../wallet/WalletManager';
 import { logger } from '../utils/Logger';
 import { AnimatedCard, AnimatedButton } from '../../components/AnimatedComponents';
 import { Colors, getChainColor, getChainGradient } from '../../constants/Colors';
@@ -58,9 +58,9 @@ export default function WalletSetupScreen({
   useEffect(() => {
     const checkWalletStatus = async () => {
       try {
-        const hasWallet = await MultiChainWalletManager.getInstance().hasWallet();
-        const hasPassword = await MultiChainWalletManager.getInstance().hasPassword();
-        const backupConfirmed = await MultiChainWalletManager.getInstance().isBackupConfirmed();
+        const hasWallet = await WalletManager.getInstance().hasWallet();
+        const hasPassword = await WalletManager.getInstance().hasPassword();
+        const backupConfirmed = await WalletManager.getInstance().isBackupConfirmed();
         
         // User has wallet but is not authenticated (after logout)
         if (hasWallet && (!hasPassword || !backupConfirmed)) {
@@ -91,8 +91,8 @@ export default function WalletSetupScreen({
       // and confirm the backup to restore authentication state.
       
       // Set password and confirm backup
-      await MultiChainWalletManager.getInstance().setWalletPassword(password);
-      await MultiChainWalletManager.getInstance().setBackupConfirmed();
+      await WalletManager.getInstance().setWalletPassword(password);
+      await WalletManager.getInstance().setBackupConfirmed();
       
       Alert.alert(
         'Success',
@@ -131,11 +131,11 @@ export default function WalletSetupScreen({
       logger.info('Attempting to create wallet. Selected chain:', selectedChain);
       
       // Check if wallet already exists
-      const hasExistingWallet = await MultiChainWalletManager.getInstance().hasWallet();
+      const hasExistingWallet = await WalletManager.getInstance().hasWallet();
       if (hasExistingWallet) {
         // Check if user has authentication data (to determine if they just logged out)
-        const hasPassword = await MultiChainWalletManager.getInstance().hasPassword();
-        const backupConfirmed = await MultiChainWalletManager.getInstance().isBackupConfirmed();
+        const hasPassword = await WalletManager.getInstance().hasPassword();
+        const backupConfirmed = await WalletManager.getInstance().isBackupConfirmed();
         
         const isLoggedOut = hasExistingWallet && (!hasPassword || !backupConfirmed);
         
@@ -163,10 +163,10 @@ export default function WalletSetupScreen({
               onPress: async () => {
                 try {
                   // Clear existing wallet first
-                  await MultiChainWalletManager.getInstance().clearWallet();
+                  await WalletManager.getInstance().clearWallet();
                   
                   // Generate seed phrase for new wallet
-                  const seedPhrase = await MultiChainWalletManager.getInstance().generateSeedPhrase();
+                  const seedPhrase = await WalletManager.getInstance().generateSeedPhrase();
                   console.log('[WalletSetup] Seed phrase generated, showing backup modal');
                   setBackupSeedPhrase(seedPhrase);
                   setShowBackupModal(true);
@@ -183,7 +183,7 @@ export default function WalletSetupScreen({
       }
       
       // Generate seed phrase first
-      const seedPhrase = await MultiChainWalletManager.getInstance().generateSeedPhrase();
+      const seedPhrase = await WalletManager.getInstance().generateSeedPhrase();
       console.log('[WalletSetup] Seed phrase generated, showing backup modal');
       setBackupSeedPhrase(seedPhrase);
       setShowBackupModal(true);
@@ -221,7 +221,7 @@ export default function WalletSetupScreen({
   const handlePasswordSet = async (password: string) => {
     try {
       console.log('[WalletSetup] Setting wallet password...');
-      await MultiChainWalletManager.getInstance().setWalletPassword(password);
+      await WalletManager.getInstance().setWalletPassword(password);
       
       // For imports (both seed phrase and private key), the wallet is already imported
       // and backup is already confirmed, so we just need to set the password
@@ -231,7 +231,7 @@ export default function WalletSetupScreen({
       // For new wallet creation, we need to confirm the backup to move temp seed phrase to permanent storage
       if (!isImport) {
         console.log('[WalletSetup] Confirming backup for new wallet...');
-        await MultiChainWalletManager.getInstance().confirmBackup();
+        await WalletManager.getInstance().confirmBackup();
         console.log('[WalletSetup] Backup confirmed successfully');
       }
       
@@ -299,7 +299,7 @@ export default function WalletSetupScreen({
 
   const handleBackupCancel = () => {
     // Clean up temporary seed phrase if user cancels
-    MultiChainWalletManager.getInstance().clearTemporarySeedPhrase().catch(error => {
+    WalletManager.getInstance().clearTemporarySeedPhrase().catch(error => {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       const errorDetails = error instanceof Error ? {
         name: error.name,
@@ -326,9 +326,9 @@ export default function WalletSetupScreen({
     setLoading(true);
     try {
       // Check if there's an existing wallet that might conflict
-      const hasExistingWallet = await MultiChainWalletManager.getInstance().hasWallet();
+      const hasExistingWallet = await WalletManager.getInstance().hasWallet();
       if (hasExistingWallet) {
-        const validation = await MultiChainWalletManager.getInstance().validateWalletConsistency();
+        const validation = await WalletManager.getInstance().validateWalletConsistency();
         if (!validation.isValid) {
           Alert.alert(
             'Wallet Conflict',
@@ -340,8 +340,8 @@ export default function WalletSetupScreen({
                 style: 'destructive',
                 onPress: async () => {
                   try {
-                    await MultiChainWalletManager.getInstance().clearWallet();
-                    await MultiChainWalletManager.getInstance().importFromSeedPhrase(seedPhrase.trim());
+                    await WalletManager.getInstance().clearWallet();
+                    await WalletManager.getInstance().importFromSeedPhrase(seedPhrase.trim());
                     setBackupSeedPhrase('');
                     setShowBackupModal(true);
                   } catch (clearError) {
@@ -356,7 +356,7 @@ export default function WalletSetupScreen({
         }
       }
 
-      await MultiChainWalletManager.getInstance().importFromSeedPhrase(seedPhrase.trim());
+      await WalletManager.getInstance().importFromSeedPhrase(seedPhrase.trim());
       
       // Show password setup screen using modal (same as private key import)
       setBackupSeedPhrase('');
@@ -399,9 +399,9 @@ export default function WalletSetupScreen({
     setLoading(true);
     try {
       // Check if there's an existing wallet that might conflict
-      const hasExistingWallet = await MultiChainWalletManager.getInstance().hasWallet();
+      const hasExistingWallet = await WalletManager.getInstance().hasWallet();
       if (hasExistingWallet) {
-        const validation = await MultiChainWalletManager.getInstance().validateWalletConsistency();
+        const validation = await WalletManager.getInstance().validateWalletConsistency();
         if (!validation.isValid) {
           Alert.alert(
             'Wallet Conflict',
@@ -413,8 +413,8 @@ export default function WalletSetupScreen({
                 style: 'destructive',
                 onPress: async () => {
                   try {
-                    await MultiChainWalletManager.getInstance().clearWallet();
-                    await MultiChainWalletManager.getInstance().importFromPrivateKey(privateKey.trim());
+                    await WalletManager.getInstance().clearWallet();
+                    await WalletManager.getInstance().importFromPrivateKey(privateKey.trim());
                     setBackupSeedPhrase('');
                     setShowBackupModal(true);
                   } catch (clearError) {
@@ -429,7 +429,7 @@ export default function WalletSetupScreen({
         }
       }
 
-      await MultiChainWalletManager.getInstance().importFromPrivateKey(privateKey.trim());
+      await WalletManager.getInstance().importFromPrivateKey(privateKey.trim());
       
       // Show password setup screen using modal (no seed phrase for private key import)
       setBackupSeedPhrase('');

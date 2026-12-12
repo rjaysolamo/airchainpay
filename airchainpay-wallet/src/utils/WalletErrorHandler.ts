@@ -1,5 +1,5 @@
 import { logger } from './Logger';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
+import { WalletManager } from '../wallet/WalletManager';
 
 export class WalletErrorHandler {
   /**
@@ -20,7 +20,7 @@ export class WalletErrorHandler {
         
         logger.warn('[WalletErrorHandler] Detected corrupted wallet data, attempting to fix...');
         
-        const walletManager = MultiChainWalletManager.getInstance();
+        const walletManager = WalletManager.getInstance();
         await walletManager.resetCorruptedWallet();
         
         logger.info('[WalletErrorHandler] Successfully fixed corrupted wallet data');
@@ -39,7 +39,7 @@ export class WalletErrorHandler {
    */
   static async checkAndFixWallet(): Promise<boolean> {
     try {
-      const walletManager = MultiChainWalletManager.getInstance();
+      const walletManager = WalletManager.getInstance();
       return await walletManager.checkAndFixCorruptedWallet();
     } catch (error) {
       logger.error('[WalletErrorHandler] Failed to check and fix wallet:', error);

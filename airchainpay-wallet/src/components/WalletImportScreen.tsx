@@ -15,7 +15,7 @@ import { useRouter } from 'expo-router';
 import { ThemedView } from '../../components/ThemedView';
 import { ThemedText } from '../../components/ThemedText';
 import { WalletEncryption } from '../utils/crypto/WalletEncryption';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
+import { WalletManager } from '../wallet/WalletManager';
 import { logger } from '../utils/Logger';
 import { ethers } from 'ethers';
 import { wordlists } from 'ethers/wordlists';
@@ -173,7 +173,7 @@ export default function WalletImportScreen() {
       try {
         logger.info(`Initializing wallet with ${importType}...`);
         
-        const walletManager = MultiChainWalletManager.getInstance();
+        const walletManager = WalletManager.getInstance();
         if (importType === 'privatekey') {
           await walletManager.importFromPrivateKey(trimmedCredentials);
         } else {
@@ -233,7 +233,7 @@ export default function WalletImportScreen() {
 
       // Set backup confirmation for imported wallets
       try {
-        await MultiChainWalletManager.getInstance().setBackupConfirmed();
+        await WalletManager.getInstance().setBackupConfirmed();
       } catch (error) {
         logger.error('Failed to set backup confirmation:', error);
       }

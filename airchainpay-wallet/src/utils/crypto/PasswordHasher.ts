@@ -1,3 +1,4 @@
+import 'react-native-get-random-values';
 import CryptoJS from 'crypto-js';
 import { logger } from '../Logger';
 
@@ -13,11 +14,12 @@ import { logger } from '../Logger';
  */
 export class PasswordHasher {
   // Security configuration
-  private static readonly SALT_LENGTH = 32; // 256 bits
-  private static readonly HASH_LENGTH = 64; // 512 bits
-  private static readonly ITERATIONS = 100000; // High iteration count for security
-  private static readonly VERSION = 1;
-  private static readonly HASH_PREFIX = 'v1$'; // Version prefix for migration
+  private static readonly SALT_LENGTH = 32;
+  private static readonly HASH_LENGTH = 64;
+  private static readonly ITERATIONS = 100000;
+  private static readonly HASH_PREFIX = 'v2' + '$';
+  private static readonly LEGACY_HASH_PREFIX = 'v1' + '$';
+  private static readonly HASH_KEY_SIZE_WORDS = 16;
 
   /**
    * Generate a cryptographically secure random salt
@@ -41,7 +43,7 @@ export class PasswordHasher {
       
       // Use PBKDF2 for secure password hashing
       const hash = CryptoJS.PBKDF2(password, generatedSalt, {
-        keySize: this.HASH_LENGTH / 32, // 64 bytes = 512 bits
+        keySize: this.HASH_KEY_SIZE_WORDS, // CryptoJS keySize is measured in 32-bit words
         iterations: this.ITERATIONS,
         hasher: CryptoJS.algo.SHA256
       });
@@ -52,8 +54,9 @@ export class PasswordHasher {
       logger.info('[PasswordHasher] Password hashed successfully');
       return hashString;
     } catch (error) {
-      logger.error('[PasswordHasher] Failed to hash password:', error);
-      throw new Error('Failed to hash password');
+      const reason = error instanceof Error ? error.message : String(error);
+      logger.error('[PasswordHasher] Failed to hash password:', reason);
+      throw new Error(`Failed to hash password: ${reason}`);
     }
   }
 
@@ -66,7 +69,7 @@ export class PasswordHasher {
   static verifyPassword(password: string, storedHash: string): boolean {
     try {
       // Check if this is a legacy plain text password
-      if (!storedHash.startsWith(this.HASH_PREFIX)) {
+      if (!this.isSecureHash(storedHash)) {
         logger.warn('[PasswordHasher] Legacy plain text password detected');
         return false; // Don't allow plain text passwords
       }
@@ -79,20 +82,29 @@ export class PasswordHasher {
       }
 
       const version = parts[0];
-      const iterations = parseInt(parts[1], 10);
+      const iterations = Number(parts[1]);
       const salt = parts[2];
       const storedHashValue = parts[3];
+      const isLegacyHash = version === this.LEGACY_HASH_PREFIX.slice(0, -1);
 
-      // Verify version
-      if (version !== this.HASH_PREFIX.slice(0, -1)) {
-        logger.error('[PasswordHasher] Unsupported hash version');
+      if (
+        (version !== this.HASH_PREFIX.slice(0, -1) && !isLegacyHash) ||
+        !Number.isSafeInteger(iterations) ||
+        iterations < 1 ||
+        iterations > 1_000_000 ||
+        !/^[a-f0-9]{64}$/i.test(salt) ||
+        !/^[a-f0-9]+$/i.test(storedHashValue) ||
+        storedHashValue.length !== (isLegacyHash ? 16 : this.HASH_LENGTH * 2)
+      ) {
+        logger.error('[PasswordHasher] Invalid or unsupported hash metadata');
         return false;
       }
 
-      // Hash the provided password with the same salt and iterations
+      // v1 stored 8 bytes due to a historical CryptoJS word-size error.
+      // Verify it with its original output length; new hashes use 64 bytes.
       const hash = CryptoJS.PBKDF2(password, salt, {
-        keySize: this.HASH_LENGTH / 32,
-        iterations: iterations,
+        keySize: isLegacyHash ? 2 : this.HASH_KEY_SIZE_WORDS,
+        iterations,
         hasher: CryptoJS.algo.SHA256
       });
 
@@ -134,7 +146,11 @@ export class PasswordHasher {
    * @returns True if hash is in secure format, false if plain text
    */
   static isSecureHash(storedHash: string): boolean {
-    return storedHash.startsWith(this.HASH_PREFIX);
+    return storedHash.startsWith(this.HASH_PREFIX) || storedHash.startsWith(this.LEGACY_HASH_PREFIX);
+  }
+
+  static needsRehash(storedHash: string): boolean {
+    return storedHash.startsWith(this.LEGACY_HASH_PREFIX);
   }
 
   /**
@@ -162,7 +178,12 @@ export class PasswordHasher {
       throw new Error('Secure random number generation is unavailable');
     }
     const bytes = new Uint8Array(length);
-    cryptoObj.getRandomValues(bytes);
+    try {
+      cryptoObj.getRandomValues(bytes);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Secure random number generation failed: ${reason}`);
+    }
     return bytes;
   }
 
@@ -315,4 +336,4 @@ export class PasswordHasher {
       isSecure: true
     };
   }
-} 
+}

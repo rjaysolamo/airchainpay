@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
+import { WalletManager } from '../wallet/WalletManager';
 import { WalletErrorHandler } from '../utils/WalletErrorHandler';
 
 export interface AuthState {
@@ -19,7 +19,7 @@ export const useAuthState = () => {
     try {
       console.log('[useAuthState] Checking authentication state...');
       
-      const hasWallet = await MultiChainWalletManager.getInstance().hasWallet();
+      const hasWallet = await WalletManager.getInstance().hasWallet();
       console.log('[useAuthState] Has wallet:', hasWallet);
       
       if (!hasWallet) {
@@ -32,8 +32,8 @@ export const useAuthState = () => {
       }
 
       // Check if wallet setup is complete (has password and backup confirmed)
-      const hasPassword = await MultiChainWalletManager.getInstance().hasPassword();
-      const backupConfirmed = await MultiChainWalletManager.getInstance().isBackupConfirmed();
+      const hasPassword = await WalletManager.getInstance().hasPassword();
+      const backupConfirmed = await WalletManager.getInstance().isBackupConfirmed();
       const isAuthenticated = hasPassword && backupConfirmed;
       
       console.log('[useAuthState] Setup complete:', isAuthenticated, 'hasPassword:', hasPassword, 'backupConfirmed:', backupConfirmed);
@@ -52,10 +52,10 @@ export const useAuthState = () => {
         console.log('[useAuthState] Wallet corruption was fixed, rechecking...');
         // Recheck auth state after fix
         try {
-          const hasWallet = await MultiChainWalletManager.getInstance().hasWallet();
+          const hasWallet = await WalletManager.getInstance().hasWallet();
           if (hasWallet) {
-            const hasPassword = await MultiChainWalletManager.getInstance().hasPassword();
-            const backupConfirmed = await MultiChainWalletManager.getInstance().isBackupConfirmed();
+            const hasPassword = await WalletManager.getInstance().hasPassword();
+            const backupConfirmed = await WalletManager.getInstance().isBackupConfirmed();
             const isAuthenticated = hasPassword && backupConfirmed;
             
             setAuthState({

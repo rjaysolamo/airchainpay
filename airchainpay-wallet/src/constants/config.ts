@@ -8,7 +8,6 @@ import Constants from 'expo-constants';
 const extra = Constants.expoConfig?.extra || {};
 
 export const BASE_SEPOLIA_RPC_URL = extra.BASE_SEPOLIA_RPC_URL;
-export const CORE_TESTNET_RPC_URL = extra.CORE_TESTNET_RPC_URL;
 export const BASESCAN_API_KEY = extra.BASESCAN_API_KEY;
 export const ETHERSCAN_API_KEY = extra.ETHERSCAN_API_KEY;
 export const INFURA_PROJECT_ID = extra.INFURA_PROJECT_ID;

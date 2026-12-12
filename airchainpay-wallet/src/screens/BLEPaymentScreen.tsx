@@ -15,7 +15,7 @@ import { useThemeContext } from '../../hooks/useThemeContext';
 import { BLEPaymentService } from '../services/BLEPaymentService';
 import { BLETransport } from '../services/transports/BLETransport';
 import { BLEPaymentData, SupportedToken, SUPPORTED_TOKENS, BluetoothManager, AIRCHAINPAY_SERVICE_UUID, AIRCHAINPAY_CHARACTERISTIC_UUID } from '../bluetooth/BluetoothManager';
-import { SUPPORTED_CHAINS } from '../constants/AppConfig';
+import { BASE_SEPOLIA_CONFIG, DEFAULT_CHAIN_ID } from '../constants/AppConfig';
 import { Device } from 'react-native-ble-plx';
 import { Buffer } from 'buffer';
 import BLEDeviceScanner from '../components/BLEDeviceScanner';
@@ -541,10 +541,10 @@ export default function BLEPaymentScreen() {
                   </Text>
                 </View>
                 
-                {lastReceipt.chainId && SUPPORTED_CHAINS[lastReceipt.chainId] ? (
+                {lastReceipt.chainId === DEFAULT_CHAIN_ID ? (
                   <TouchableOpacity
                     onPress={() => {
-                      const base = SUPPORTED_CHAINS[lastReceipt.chainId!].blockExplorer;
+                      const base = BASE_SEPOLIA_CONFIG.blockExplorer;
                       const url = `${base}/tx/${lastReceipt.hash}`;
                       logger.info('[BLE Payment] Open explorer', { url });
                     }}
