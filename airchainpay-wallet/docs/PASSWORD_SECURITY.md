@@ -90,9 +90,9 @@ Passwords are scored based on:
 
 ### Setting a Wallet Password
 ```typescript
-import { MultiChainWalletManager } from '../wallet/MultiChainWalletManager';
+import { WalletManager } from '../wallet/WalletManager';
 
-const walletManager = MultiChainWalletManager.getInstance();
+const walletManager = WalletManager.getInstance();
 
 // Password is automatically hashed before storage
 await walletManager.setWalletPassword('MySecurePassword123!');
