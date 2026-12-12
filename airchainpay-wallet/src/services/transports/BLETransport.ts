@@ -7,7 +7,7 @@ import {
   AIRCHAINPAY_SERVICE_UUID,
   AIRCHAINPAY_CHARACTERISTIC_UUID
 } from '../../bluetooth/BluetoothManager';
-import { MultiChainWalletManager } from '../../wallet/MultiChainWalletManager';
+import { WalletManager } from '../../wallet/WalletManager';
 import { BASE_SEPOLIA_CONFIG, DEFAULT_CHAIN_ID } from '../../constants/AppConfig';
 
 export interface BLEPaymentRequest {
@@ -31,7 +31,7 @@ export interface EnhancedPaymentResult {
 
 export class BLETransport {
   private bluetoothManager = BluetoothManager.getInstance();
-  private walletManager = MultiChainWalletManager.getInstance();
+  private walletManager = WalletManager.getInstance();
 
   async send(request: BLEPaymentRequest): Promise<EnhancedPaymentResult> {
     const { to, amount, chainId, device } = request;
