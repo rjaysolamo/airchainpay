@@ -113,6 +113,7 @@ describe('SecureStorageService', () => {
 
   it('reports failure when the Keychain credential cannot be cleared', async () => {
     const { service, keychain } = loadSecureStorage();
+    await service.isKeychainAvailable();
     keychain.resetGenericPassword.mockRejectedValueOnce(new Error('delete failed'));
 
     await expect(service.clearAll()).rejects.toThrow(
