@@ -580,7 +580,7 @@ export class WalletManager {
    */
   async getWalletInfoOffline(chainId: string): Promise<WalletInfo> {
     try {
-      const chain = SUPPORTED_CHAINS[chainId];
+      const chain = chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
       if (!chain) {
         throw new Error(`Chain ${chainId} not supported`);
       }
@@ -684,7 +684,7 @@ export class WalletManager {
    */
   async checkNetworkStatus(chainId: string): Promise<boolean> {
     try {
-      const chain = SUPPORTED_CHAINS[chainId];
+      const chain = chainId === DEFAULT_CHAIN_ID ? BASE_SEPOLIA_CONFIG : undefined;
       if (!chain) {
         logger.error(`[Wallet] Unsupported chain: ${chainId}`);
         return false;
