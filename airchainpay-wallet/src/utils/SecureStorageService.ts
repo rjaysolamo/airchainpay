@@ -65,45 +65,45 @@ export class SecureStorageService {
         return;
       }
 
-      // Test if keychain is available by calling the method
-      // Wrap in try-catch to handle any runtime errors
+      // Probe a dedicated service so the check cannot overwrite wallet credentials.
       try {
         const biometryType = await Keychain.getSupportedBiometryType();
         logger.info('[SecureStorage] Supported biometry:', biometryType ?? 'none');
-        
-        // Additional check: try to set a test value to verify keychain is working
-        // Use a simpler test that doesn't require authentication
+
+        const testService = 'com.airchainpay.wallet.keychain-test';
         const testKey = '__test_keychain_access__';
         const testValue = 'test_value_' + Date.now();
-        
+        let testPassed = false;
+
         try {
           await Keychain.setGenericPassword(testKey, testValue, {
+            service: testService,
             accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED,
             securityLevel: Keychain.SECURITY_LEVEL.SECURE_HARDWARE,
           });
-          
-          // Try to retrieve the test value without authentication
-          const credentials = await Keychain.getGenericPassword();
-          
-          // Clean up test value
-          await Keychain.resetGenericPassword();
-          
-          if (credentials && credentials.password === testValue) {
-            this.keychainAvailable = true;
-            logger.info('[SecureStorage] Keychain is available and working properly');
-          } else {
-            this.keychainAvailable = false;
-            logger.info('[SecureStorage] Keychain test failed, using SecureStore fallback');
-          }
+
+          const credentials = await Keychain.getGenericPassword({ service: testService });
+          testPassed = Boolean(credentials && credentials.password === testValue);
         } catch (testError) {
-          this.keychainAvailable = false;
-          logger.info('[SecureStorage] Keychain test failed, using SecureStore fallback:', testError);
+          logger.info('[SecureStorage] Keychain test failed:', testError);
+        } finally {
+          try {
+            await Keychain.resetGenericPassword({ service: testService });
+          } catch (cleanupError) {
+            testPassed = false;
+            logger.warn('[SecureStorage] Failed to remove isolated Keychain test credential:', cleanupError);
+          }
         }
+
+        this.keychainAvailable = testPassed;
+        logger.info(
+          testPassed
+            ? '[SecureStorage] Keychain is available and working properly'
+            : '[SecureStorage] Keychain test failed, using SecureStore fallback',
+        );
       } catch (keychainError) {
-        logger.info('[SecureStorage] Keychain biometric check unavailable:', keychainError);
-        // Keychain is not available on this device/platform
         this.keychainAvailable = false;
-        logger.info('[SecureStorage] Keychain not supported on this device, using SecureStore fallback');
+        logger.info('[SecureStorage] Keychain unavailable, using SecureStore fallback:', keychainError);
       }
     } catch {
       this.keychainAvailable = false;
@@ -535,29 +535,46 @@ export class SecureStorageService {
    * Clear all stored data
    */
   async clearAll(): Promise<void> {
+    await this.waitForInitialization();
+
+    const keys = [
+      'wallet_private_key',
+      'wallet_seed_phrase',
+      'temp_seed_phrase',
+      'wallet_password',
+      'backup_confirmed',
+    ];
+    const errors: unknown[] = [];
+
     try {
-      // Clear SecureStore data
-      const keys = [
-        'wallet_private_key',
-        'wallet_seed_phrase',
-        'temp_seed_phrase',
-        'wallet_password',
-        'backup_confirmed'
-      ];
-      
-      for (const key of keys) {
-        try {
-          await SecureStore.deleteItemAsync(key);
-        } catch {
-          // Ignore errors for keys that don't exist
-        }
-      }
-      
-      logger.info('[SecureStorage] Cleared all SecureStore data');
+      // The wallet's Keychain record stores these values in one JSON credential.
+      // Reset that record as well as the individual SecureStore fallback entries.
+      await Keychain.resetGenericPassword();
     } catch (error) {
-      logger.error('[SecureStorage] Failed to clear all data:', error);
+      errors.push(error);
+    }
+
+    for (const key of keys) {
+      try {
+        await SecureStore.deleteItemAsync(key);
+      } catch (error) {
+        errors.push(error);
+      }
+
+      try {
+        await AsyncStorage.removeItem(`backup_${key}`);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+
+    if (errors.length > 0) {
+      const error = new Error(`Failed to clear all secure storage data (${errors.length} operation(s) failed)`);
+      logger.error('[SecureStorage] Failed to clear all data:', errors);
       throw error;
     }
+
+    logger.info('[SecureStorage] Cleared Keychain, SecureStore, and legacy backup data');
   }
 
   /**
