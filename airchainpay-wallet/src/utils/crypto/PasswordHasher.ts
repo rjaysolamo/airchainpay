@@ -14,10 +14,12 @@ import { logger } from '../Logger';
  */
 export class PasswordHasher {
   // Security configuration
-  private static readonly SALT_LENGTH = 32; // 256 bits
-  private static readonly HASH_LENGTH = 64; // 512 bits
-  private static readonly ITERATIONS = 100000; // High iteration count for security
-  private static readonly HASH_PREFIX = 'v2
+  private static readonly SALT_LENGTH = 32;
+  private static readonly HASH_LENGTH = 64;
+  private static readonly ITERATIONS = 100000;
+  private static readonly HASH_PREFIX = 'v2' + '$';
+  private static readonly LEGACY_HASH_PREFIX = 'v1' + '$';
+  private static readonly HASH_KEY_SIZE_WORDS = 16;
 
   /**
    * Generate a cryptographically secure random salt
