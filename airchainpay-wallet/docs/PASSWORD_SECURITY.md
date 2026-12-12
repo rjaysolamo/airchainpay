@@ -11,7 +11,7 @@ The AirChainPay Wallet now implements secure password hashing using PBKDF2 (Pass
 - **Iterations**: 100,000 (configurable)
 - **Salt Length**: 256 bits (32 bytes)
 - **Hash Length**: 512 bits (64 bytes)
-- **Format**: `v1$iterations$salt$hash`
+- **Format**: `v2$iterations$salt$hash` (new hashes); v1 hashes remain verifiable for migration
 
 ### 🛡️ Security Properties
 - **Unique Salts**: Each password gets a cryptographically secure random salt
@@ -61,12 +61,14 @@ const status = await PasswordMigration.getMigrationStatus();
 
 ### Hash Format
 
-The secure hash format is: `v1$100000$salt$hash`
+The current hash format is: `v2$100000$salt$hash`. Legacy `v1` hashes are verified using their original 8-byte output and upgraded to v2 after successful password verification.
 
-- `v1`: Version prefix (allows future upgrades)
+- `v2`: Current version prefix
 - `100000`: Number of PBKDF2 iterations
 - `salt`: 256-bit random salt (hex encoded)
-- `hash`: 512-bit PBKDF2 hash (hex encoded)
+- `hash`: 512-bit (64-byte) PBKDF2 hash (hex encoded)
+
+The previous v1 implementation mistakenly passed a byte count where CryptoJS expected 32-bit words, producing only an 8-byte derived key. The v2 implementation uses 16 words (64 bytes).
 
 ### Password Strength Requirements
 
@@ -180,8 +182,225 @@ if (validation.isValid) {
 private static readonly SALT_LENGTH = 32; // 256 bits
 private static readonly HASH_LENGTH = 64; // 512 bits
 private static readonly ITERATIONS = 100000; // Configurable
-private static readonly VERSION = 1;
-private static readonly HASH_PREFIX = 'v1$';
+private static readonly HASH_PREFIX = 'v2
+```
+
+#### Rate Limiting
+```typescript
+// In WalletEncryption class
+private static readonly MAX_PASSWORD_ATTEMPTS = 5;
+private static readonly LOCKOUT_DURATION = 300000; // 5 minutes
+```
+
+## Testing
+
+### Manual Testing
+Run the test script to verify implementation:
+```bash
+node scripts/test-password-hashing.js
+```
+
+### Test Coverage
+- ✅ Password hashing with unique salts
+- ✅ Password verification
+- ✅ Legacy password detection
+- ✅ Password strength validation
+- ✅ Secure password generation
+- ✅ Migration functionality
+- ✅ Constant-time comparison
+- ✅ Hash format validation
+
+## Migration Guide
+
+### For Existing Users
+1. **Automatic Detection**: System detects plain text passwords on first login
+2. **Security Prompt**: User is prompted to re-enter password for security upgrade
+3. **Automatic Migration**: Password is hashed and stored securely
+4. **Transparent Process**: No data loss or wallet access issues
+
+### For Developers
+1. **Import PasswordHasher**: Use for new password hashing
+2. **Update Verification**: Use new verification methods
+3. **Test Migration**: Verify migration works with existing data
+4. **Update UI**: Use new password validation in forms
+
+## Future Enhancements
+
+### Planned Improvements
+- **Argon2 Support**: Add Argon2 as an alternative to PBKDF2
+- **Adaptive Iterations**: Adjust iterations based on device performance
+- **Password History**: Prevent reuse of recent passwords
+- **Biometric Integration**: Use biometrics as additional factor
+
+### Version Compatibility
+- **v1**: Legacy PBKDF2 format with an 8-byte derived key; verification remains supported.
+- **v2**: Current PBKDF2-SHA256 format with a 64-byte derived key.
+- **Upgrade**: Successfully verified v1 hashes are rehashed as v2.
+
+## Troubleshooting
+
+### Common Issues
+
+#### Migration Fails
+- **Check Storage**: Ensure secure storage is working
+- **User Input**: Verify user entered correct password
+- **Logs**: Check application logs for detailed error messages
+
+#### Password Verification Fails
+- **Hash Format**: Ensure hash is in correct format
+- **Version**: Check if hash version is supported
+- **Storage**: Verify hash is stored correctly
+
+#### Performance Issues
+- **Iterations**: Consider reducing iteration count for older devices
+- **Caching**: Implement hash caching for frequent verifications
+- **Background**: Move hashing to background thread
+
+### Debug Information
+```typescript
+// Get hash metadata for debugging
+const metadata = PasswordHasher.getHashMetadata(storedHash);
+console.log('Hash metadata:', metadata);
+
+// Get migration status
+const status = await PasswordMigration.getMigrationStatus();
+console.log('Migration status:', status);
+```
+
+## Compliance
+
+### Security Standards
+- **NIST Guidelines**: Follows NIST password guidelines
+- **OWASP**: Implements OWASP password security recommendations
+- **Industry Best Practices**: Uses industry-standard cryptographic functions
+
+### Audit Trail
+- **Logging**: All password operations are logged (without sensitive data)
+- **Monitoring**: Failed attempts are tracked and reported
+- **Compliance**: Ready for security audits and compliance checks
+
+## Support
+
+### Getting Help
+- **Documentation**: Check this document for implementation details
+- **Tests**: Run test script to verify functionality
+- **Logs**: Check application logs for error details
+- **Security**: Report security issues through proper channels
+
+### Contributing
+- **Code Review**: All password-related code requires security review
+- **Testing**: New features must pass all security tests
+- **Documentation**: Update this document for any changes ;
+private static readonly LEGACY_HASH_PREFIX = 'v1
+```
+
+#### Rate Limiting
+```typescript
+// In WalletEncryption class
+private static readonly MAX_PASSWORD_ATTEMPTS = 5;
+private static readonly LOCKOUT_DURATION = 300000; // 5 minutes
+```
+
+## Testing
+
+### Manual Testing
+Run the test script to verify implementation:
+```bash
+node scripts/test-password-hashing.js
+```
+
+### Test Coverage
+- ✅ Password hashing with unique salts
+- ✅ Password verification
+- ✅ Legacy password detection
+- ✅ Password strength validation
+- ✅ Secure password generation
+- ✅ Migration functionality
+- ✅ Constant-time comparison
+- ✅ Hash format validation
+
+## Migration Guide
+
+### For Existing Users
+1. **Automatic Detection**: System detects plain text passwords on first login
+2. **Security Prompt**: User is prompted to re-enter password for security upgrade
+3. **Automatic Migration**: Password is hashed and stored securely
+4. **Transparent Process**: No data loss or wallet access issues
+
+### For Developers
+1. **Import PasswordHasher**: Use for new password hashing
+2. **Update Verification**: Use new verification methods
+3. **Test Migration**: Verify migration works with existing data
+4. **Update UI**: Use new password validation in forms
+
+## Future Enhancements
+
+### Planned Improvements
+- **Argon2 Support**: Add Argon2 as an alternative to PBKDF2
+- **Adaptive Iterations**: Adjust iterations based on device performance
+- **Password History**: Prevent reuse of recent passwords
+- **Biometric Integration**: Use biometrics as additional factor
+
+### Version Compatibility
+- **v1**: Current PBKDF2 implementation
+- **v2**: Future Argon2 implementation (planned)
+- **Backward Compatibility**: All versions will be supported
+
+## Troubleshooting
+
+### Common Issues
+
+#### Migration Fails
+- **Check Storage**: Ensure secure storage is working
+- **User Input**: Verify user entered correct password
+- **Logs**: Check application logs for detailed error messages
+
+#### Password Verification Fails
+- **Hash Format**: Ensure hash is in correct format
+- **Version**: Check if hash version is supported
+- **Storage**: Verify hash is stored correctly
+
+#### Performance Issues
+- **Iterations**: Consider reducing iteration count for older devices
+- **Caching**: Implement hash caching for frequent verifications
+- **Background**: Move hashing to background thread
+
+### Debug Information
+```typescript
+// Get hash metadata for debugging
+const metadata = PasswordHasher.getHashMetadata(storedHash);
+console.log('Hash metadata:', metadata);
+
+// Get migration status
+const status = await PasswordMigration.getMigrationStatus();
+console.log('Migration status:', status);
+```
+
+## Compliance
+
+### Security Standards
+- **NIST Guidelines**: Follows NIST password guidelines
+- **OWASP**: Implements OWASP password security recommendations
+- **Industry Best Practices**: Uses industry-standard cryptographic functions
+
+### Audit Trail
+- **Logging**: All password operations are logged (without sensitive data)
+- **Monitoring**: Failed attempts are tracked and reported
+- **Compliance**: Ready for security audits and compliance checks
+
+## Support
+
+### Getting Help
+- **Documentation**: Check this document for implementation details
+- **Tests**: Run test script to verify functionality
+- **Logs**: Check application logs for error details
+- **Security**: Report security issues through proper channels
+
+### Contributing
+- **Code Review**: All password-related code requires security review
+- **Testing**: New features must pass all security tests
+- **Documentation**: Update this document for any changes ;
+private static readonly HASH_KEY_SIZE_WORDS = 16;
 ```
 
 #### Rate Limiting
