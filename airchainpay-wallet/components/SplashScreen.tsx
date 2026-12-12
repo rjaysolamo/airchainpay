@@ -202,54 +202,28 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         <Animated.View
           style={[
             styles.chainIconsContainer,
-            {
-              opacity: chainIconsAnim,
-              transform: [{ translateY: chainIconTranslateY }],
-            },
+            { opacity: chainIconsAnim, transform: [{ translateY: chainIconTranslateY }] },
           ]}
         >
           <View style={styles.chainIconsRow}>
-            {/* Core DAO */}
-            <Animated.View
-              style={[
-                styles.chainIcon,
-                { backgroundColor: ChainColors.core.primary },
-                {
-                  transform: [
-                    {
-                      scale: chainIconsAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <Ionicons name="diamond" size={24} color="white" />
-            </Animated.View>
-
-            {/* Base Network */}
             <Animated.View
               style={[
                 styles.chainIcon,
                 { backgroundColor: ChainColors.base.primary },
                 {
-                  transform: [
-                    {
-                      scale: chainIconsAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0, 1],
-                      }),
-                    },
-                  ],
+                  transform: [{
+                    scale: chainIconsAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, 1],
+                    }),
+                  }],
                 },
               ]}
             >
               <Ionicons name="logo-bitcoin" size={24} color="white" />
             </Animated.View>
           </View>
-          <Text style={styles.chainText}>Powered by Multiple Blockchains</Text>
+          <Text style={styles.chainText}>Base Sepolia Testnet</Text>
         </Animated.View>
 
         {/* Loading indicator */}
