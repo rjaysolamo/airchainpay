@@ -4,20 +4,11 @@
  */
 
 /**
- * Multi-chain themed colors for AirChainPay
- * Supporting Core DAO and Base Network themes with animations
- * Enhanced with blue and black mix theme
+ * Base Sepolia branding and blue-black app theme
  */
 
 // Chain-specific brand colors with blue-black enhancement
 export const ChainColors = {
-  core: {
-    primary: '#FF6B35',    // Core DAO orange
-    secondary: '#FF8A50',  // Lighter orange
-    accent: '#FFB366',     // Accent orange
-    gradient: ['#000000', '#FF6B35', '#FF8A50'], // Orange with black
-    dark: '#CC5429',       // Darker orange
-  },
   base: {
     primary: '#0052FF',    // Base blue
     secondary: '#1E6FFF',  // Lighter blue
@@ -74,8 +65,6 @@ export const Colors = {
     overlay: 'rgba(0, 0, 0, 0.3)',
     shadow: 'rgba(0, 0, 0, 0.3)',
     shadowDark: 'rgba(0, 0, 0, 0.5)',
-    // Chain-specific colors
-    core: ChainColors.core,
     base: ChainColors.base,
     // Gradient backgrounds with blue-black mix
     gradientPrimary: ['#000000', '#0052FF'],
@@ -109,8 +98,6 @@ export const Colors = {
     overlay: 'rgba(0, 0, 0, 0.4)',
     shadow: 'rgba(0, 0, 0, 0.4)',
     shadowDark: 'rgba(0, 0, 0, 0.6)',
-    // Chain-specific colors
-    core: ChainColors.core,
     base: ChainColors.base,
     // Gradient backgrounds with deeper blue-black mix
     gradientPrimary: ['#000000', '#4A90FF'],
@@ -144,63 +131,21 @@ export const Animations = {
 export const getChainTheme = (chainId: string, isDark = false) => {
   const baseTheme = isDark ? Colors.dark : Colors.light;
   
-  switch (chainId) {
-    case 'core_testnet':
-    case 'core-testnet':
-      return {
-        ...baseTheme,
-        tint: ChainColors.core.primary,
-        buttonPrimary: ChainColors.core.primary,
-        tabIconSelected: ChainColors.core.primary,
-        gradient: ['#000000', '#FF6B35', '#FF8A50'], // Orange with black
-        chainColor: ChainColors.core,
-      };
-    case 'base_sepolia':
-    case 'base-sepolia':
-      return {
-        ...baseTheme,
-        tint: ChainColors.base.primary,
-        buttonPrimary: ChainColors.base.primary,
-        tabIconSelected: ChainColors.base.primary,
-        gradient: ChainColors.blueBlack.gradient, // Blue-black gradient
-        chainColor: ChainColors.base,
-      };
-    default:
-      return {
-        ...baseTheme,
-        gradient: ChainColors.blueBlack.gradient,
-        chainColor: ChainColors.base,
-      };
-  }
+  return {
+    ...baseTheme,
+    tint: ChainColors.base.primary,
+    buttonPrimary: ChainColors.base.primary,
+    tabIconSelected: ChainColors.base.primary,
+    gradient: ChainColors.blueBlack.gradient,
+    chainColor: ChainColors.base,
+  };
 };
 
-// Utility function to get chain brand color
-export const getChainColor = (chainId: string) => {
-  switch (chainId) {
-    case 'core_testnet':
-    case 'core-testnet':
-      return ChainColors.core.primary;
-    case 'base_sepolia':
-    case 'base-sepolia':
-      return ChainColors.base.primary;
-    default:
-      return ChainColors.base.primary;
-  }
-};
+// Utility function to get the single supported network brand color
+export const getChainColor = (_chainId: string) => ChainColors.base.primary;
 
-// Utility function to get chain gradient with blue-black mix
-export const getChainGradient = (chainId: string) => {
-  switch (chainId) {
-    case 'core_testnet':
-    case 'core-testnet':
-      return ['#000000', '#FF6B35', '#FF8A50']; // Orange with black
-    case 'base_sepolia':
-    case 'base-sepolia':
-      return ChainColors.blueBlack.gradient; // Blue-black gradient
-    default:
-      return ChainColors.blueBlack.gradient;
-  }
-};
+// Utility function to get the single supported network gradient
+export const getChainGradient = (_chainId: string) => ChainColors.blueBlack.gradient;
 
 // New utility for blue-black specific gradients
 export const getBlueBlackGradient = (variant: 'primary' | 'secondary' | 'reverse' = 'primary') => {
