@@ -1079,11 +1079,19 @@ export class WalletManager {
       const isValid = PasswordHasher.verifyPassword(password, storedPasswordHash);
       
       if (isValid) {
+        if (PasswordHasher.needsRehash(storedPasswordHash)) {
+          try {
+            const upgradedHash = PasswordHasher.hashPassword(password);
+            await secureStorage.setItem(STORAGE_KEYS.WALLET_PASSWORD, upgradedHash);
+          } catch (migrationError) {
+            logger.warn('[Wallet] Password hash upgrade deferred:', migrationError);
+          }
+        }
         logger.info('[Wallet] Password verification successful');
       } else {
         logger.warn('[Wallet] Password verification failed');
       }
-      
+
       return isValid;
     } catch (error: unknown) {
       if (error instanceof Error) {
