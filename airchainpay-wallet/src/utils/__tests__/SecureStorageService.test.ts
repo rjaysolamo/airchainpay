@@ -1,4 +1,4 @@
-const TEST_SERVICE = 'com.airchainpay.wallet.keychain-test';
+const mockTestService = 'com.airchainpay.wallet.keychain-test';
 
 jest.mock('react-native-keychain', () => {
   let probeCredential: { username: string; password: string } | null = null;
@@ -9,14 +9,14 @@ jest.mock('react-native-keychain', () => {
     getSupportedBiometryType: jest.fn().mockResolvedValue(null),
     setGenericPassword: jest.fn(
       async (username: string, password: string, options?: { service?: string }) => {
-        if (options?.service === TEST_SERVICE) {
+        if (options?.service === mockTestService) {
           probeCredential = { username, password };
         }
         return true;
       },
     ),
     getGenericPassword: jest.fn(async (options?: { service?: string }) => {
-      if (options?.service === TEST_SERVICE) {
+      if (options?.service === mockTestService) {
         return probeCredential;
       }
 
@@ -26,7 +26,7 @@ jest.mock('react-native-keychain', () => {
       };
     }),
     resetGenericPassword: jest.fn(async (options?: { service?: string }) => {
-      if (options?.service === TEST_SERVICE) {
+      if (options?.service === mockTestService) {
         probeCredential = null;
       }
       return true;
@@ -81,10 +81,10 @@ describe('SecureStorageService', () => {
     expect(keychain.setGenericPassword).toHaveBeenCalledWith(
       '__test_keychain_access__',
       expect.any(String),
-      expect.objectContaining({ service: TEST_SERVICE }),
+      expect.objectContaining({ service: mockTestService }),
     );
-    expect(keychain.getGenericPassword).toHaveBeenCalledWith({ service: TEST_SERVICE });
-    expect(keychain.resetGenericPassword).toHaveBeenCalledWith({ service: TEST_SERVICE });
+    expect(keychain.getGenericPassword).toHaveBeenCalledWith({ service: mockTestService });
+    expect(keychain.resetGenericPassword).toHaveBeenCalledWith({ service: mockTestService });
     expect(keychain.getGenericPassword).not.toHaveBeenCalledWith();
     expect(keychain.resetGenericPassword).not.toHaveBeenCalledWith();
   });
@@ -94,7 +94,7 @@ describe('SecureStorageService', () => {
     keychain.setGenericPassword.mockRejectedValueOnce(new Error('Keychain unavailable'));
 
     expect(await service.isKeychainAvailable()).toBe(false);
-    expect(keychain.resetGenericPassword).toHaveBeenCalledWith({ service: TEST_SERVICE });
+    expect(keychain.resetGenericPassword).toHaveBeenCalledWith({ service: mockTestService });
   });
 
   it('clears the Keychain record, SecureStore entries, and legacy plaintext backups', async () => {
